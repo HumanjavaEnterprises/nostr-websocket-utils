@@ -290,3 +290,10 @@ If you have any questions or need help, please:
 
 1. Check the [documentation](https://humanjavaenterprises.github.io/nostr-websocket-utils/)
 2. Open an [issue](https://github.com/HumanjavaEnterprises/nostr-websocket-utils/issues)
+
+
+---
+
+## Support
+
+☕ If this project saved you time or taught you something, you can [buy me a coffee](https://buymeacoffee.com/vveerrgg). Built and shared freely by [@vveerrgg](https://github.com/vveerrgg).
