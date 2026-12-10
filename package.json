@@ -89,7 +89,7 @@
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
     "nostr-crypto-utils": "^0.10.0",
-    "ws": "^8.21.1"
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

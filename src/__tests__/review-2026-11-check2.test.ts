@@ -63,10 +63,16 @@ function textFrame(payload: string): Buffer {
 
 for (const kind of ['createServer', 'NostrWSServer'] as const) {
   describe(`S1 (${kind}): a client that never reads is terminated`, () => {
-    it('destroys the socket once unsent replies pass maxBufferedBytes', async () => {
+    it('destroys the socket once unsent data passes maxBufferedBytes', async () => {
       let closedOnServer = false;
+      // pending cap raised so only the bufferedAmount guard can close this client
       const port = await startServer(kind, {
         maxBufferedBytes: 64 * 1024,
+        maxPendingPerClient: 1e9,
+        // the first REQ makes the server queue more than the kernel buffers hold
+        onMessage: (msg, socket) => {
+          if (msg[0] === 'REQ') socket.send('y'.repeat(24 * 1024 * 1024));
+        },
         onClose: () => {
           closedOnServer = true;
         },
@@ -81,12 +87,14 @@ for (const kind of ['createServer', 'NostrWSServer'] as const) {
       );
       await new Promise(r => sock.once('data', r)); // 101 Switching Protocols
       sock.pause(); // never read again
-      const burst = Buffer.concat(Array.from({ length: 2000 }, () => textFrame('x')));
       const rssBefore = process.memoryUsage().rss;
-      const end = Date.now() + 8000;
+      sock.write(textFrame(JSON.stringify(['REQ', 'big', {}])));
+      const end = Date.now() + 5000;
+      // paced junk frames: each one makes the library reply with a NOTICE,
+      // which finds bufferedAmount over the limit
       while (!closedOnServer && Date.now() < end && !sock.destroyed) {
-        if (!sock.write(burst)) await sleep(5);
-        else await sleep(0);
+        sock.write(textFrame('x'));
+        await sleep(10);
       }
       await waitFor(() => closedOnServer, 2000);
       expect(process.memoryUsage().rss - rssBefore).toBeLessThan(200 * 1024 * 1024);
@@ -97,28 +105,34 @@ for (const kind of ['createServer', 'NostrWSServer'] as const) {
     it('keeps the victim responsive while one client floods bad-signature EVENTs', async () => {
       const port = await startServer(kind, {
         maxVerificationFailures: 1e9,
+        maxPendingPerClient: 1e9, // the flood is never cut off; only the yield keeps the victim served
+        // frames wait for this, so the whole flood is queued before it is processed
+        onConnection: () => sleep(200),
         onMessage: (msg, socket) => {
           if (msg[0] === 'REQ') socket.send(JSON.stringify(['EOSE', msg[1]]));
         },
       });
-      const flooder = await client(port);
       const victim = await client(port);
+      await sleep(250);
+      const flooder = await client(port);
       // correct id, signature of another event: forces a full schnorr verify each time
       const sk = randomKey();
       const bad = JSON.stringify(['EVENT', { ...signEvent(sk, { content: 'a' }), sig: signEvent(sk, { content: 'b' }).sig }]);
-      for (let i = 0; i < 5000; i++) flooder.ws.send(bad);
-      await sleep(20);
-      const rtts: number[] = [];
-      for (let i = 0; i < 10; i++) {
-        const started = Date.now();
-        const before = victim.replies.length;
-        victim.ws.send(JSON.stringify(['REQ', `v${i}`, {}]));
-        await waitFor(() => victim.replies.length > before, 5000, 2);
-        rtts.push(Date.now() - started);
-        await victim.ws.send(JSON.stringify(['CLOSE', `v${i}`]));
+      const stamps: number[] = [];
+      victim.ws.on('message', () => stamps.push(Date.now()));
+      for (let i = 0; i < 2000; i++) flooder.ws.send(bad);
+      // ping through the window in which the flooder's queue is drained; server
+      // and test share one event loop, so a stall shows up as a gap in replies
+      let sent = 0;
+      while (sent < 60) {
+        victim.ws.send(JSON.stringify(['REQ', `v${sent}`, {}]));
+        victim.ws.send(JSON.stringify(['CLOSE', `v${sent++}`]));
+        await sleep(10);
       }
-      rtts.sort((a, b) => a - b);
-      expect(rtts[5]).toBeLessThan(150);
+      await waitFor(() => stamps.length === sent, 10000);
+      let maxGap = 0;
+      for (let i = 1; i < stamps.length; i++) maxGap = Math.max(maxGap, stamps[i] - stamps[i - 1]);
+      expect(maxGap).toBeLessThan(300);
     }, 20000);
 
     it('closes a client with 1008 after maxVerificationFailures', async () => {
@@ -128,6 +142,25 @@ for (const kind of ['createServer', 'NostrWSServer'] as const) {
       const bad = JSON.stringify(['EVENT', { ...signEvent(randomKey()), content: 'forged' }]);
       for (let i = 0; i < 50; i++) flooder.ws.send(bad);
       expect(await code).toBe(1008);
+    });
+  });
+
+  describe(`F3 (${kind}): onConnection is bounded by handlerTimeoutMs`, () => {
+    it('a never-settling onConnection is reported and frames are processed anyway', async () => {
+      const errors: string[] = [];
+      const port = await startServer(kind, {
+        handlerTimeoutMs: 100,
+        onConnection: () => new Promise<void>(() => {}), // never settles
+        onError: e => errors.push(e instanceof Error ? e.message : String(e)),
+        onMessage: (msg, socket) => {
+          if (msg[0] === 'REQ') socket.send(JSON.stringify(['EOSE', msg[1]]));
+        },
+      });
+      const c = await client(port);
+      c.ws.send(JSON.stringify(['REQ', 'after-hang', {}]));
+      await waitFor(() => c.replies.length === 1, 2000);
+      expect(c.replies[0]).toEqual(['EOSE', 'after-hang']);
+      expect(errors.some(m => /onConnection timed out/.test(m))).toBe(true);
     });
   });
 

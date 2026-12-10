@@ -68,6 +68,9 @@ Fixes from the 2026-11-10 review of the published 0.5.0 tarball. Minor bump
   `stableConnectionMs` (default 5000); valid frames do not count.
 - The duplicate `ConnectionState` enum in `types/index` is gone; the one from
   `types/messages` is exported everywhere (same values).
+- Server: `handlerTimeoutMs` now also bounds `onConnection`. If it has not
+  settled in time, `onError` gets `onConnection timed out after N ms` and the
+  client's queued frames are processed anyway.
 
 ### Fixed
 - **Browser entry works** (W1): new platform-neutral client using `globalThis.WebSocket`
@@ -127,6 +130,8 @@ Fixes from the 2026-11-10 review of the published 0.5.0 tarball. Minor bump
   options `onStateChange`, `onInvalidMessage`, `WebSocket`, `maxMessageBytes`,
   `maxPendingVerifications`, `allowUnknownSubscriptions`, `stableConnectionMs`;
   server options `verifyEvents`, `maxSubscriptionsPerClient`.
+- Requires `ws` `^8.23.0` (was `^8.21.1`; versions up to 8.22.2 have a
+  memory-exhaustion advisory, GHSA-37g9-w4hg-h9qr).
 - Depends on `nostr-crypto-utils` `^0.10.0` (silent, strict `verifySignature`; no
   module-load side effects, so it is also used by the browser entry).
 - Dev: vitest / @vitest/coverage-v8 ^4.1.12, `overrides.minimatch` ^11.0.1;

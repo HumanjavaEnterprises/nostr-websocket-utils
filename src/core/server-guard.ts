@@ -188,7 +188,7 @@ export interface ClientFrameQueueOptions {
   handlerTimeoutMs?: number;
   /** Called when a handler times out. */
   onTimeout?: (error: Error) => void;
-  /** Frames wait for this before processing starts (e.g. the onConnection hook). */
+  /** Frames wait for this (up to handlerTimeoutMs) before processing starts (e.g. the onConnection hook). */
   ready?: Promise<unknown>;
 }
 
@@ -207,11 +207,26 @@ export function createClientFrameQueue(
 ): (raw: string) => void {
   const maxPending = options.maxPendingPerClient ?? DEFAULT_MAX_PENDING_PER_CLIENT;
   const timeoutMs = options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
-  let chain: Promise<void> = (options.ready ?? Promise.resolve()).then(
-    () => undefined,
-    () => undefined
-  );
   let pending = 0;
+
+  // The onConnection wait gets the same budget as a handler: if it does not
+  // settle in time it is reported and frames are processed anyway.
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
+  const readyTimeout = new Promise<'timeout'>(resolve => {
+    readyTimer = setTimeout(() => resolve('timeout'), timeoutMs);
+  });
+  let chain: Promise<void> = Promise.race([
+    (options.ready ?? Promise.resolve()).then(
+      () => 'done' as const,
+      () => 'done' as const
+    ),
+    readyTimeout,
+  ]).then(outcome => {
+    clearTimeout(readyTimer);
+    if (outcome === 'timeout') {
+      options.onTimeout?.(new Error(`onConnection timed out after ${timeoutMs} ms`));
+    }
+  });
 
   const runWithTimeout = async (raw: string): Promise<void> => {
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -146,7 +146,9 @@ Per-client limits (all options of `createServer` and `NostrWSServer`):
 | `maxBufferedBytes` | `1048576` | A client whose unsent replies exceed this (it stopped reading) is terminated |
 | `maxVerificationFailures` | `20` | Failed EVENT/AUTH verifications within 60 s before the client is closed with 1008 |
 | `maxPendingPerClient` | `1000` | Frames waiting to be processed; overflow closes the client with 1008 |
-| `handlerTimeoutMs` | `30000` | A slower `onMessage` is reported to `onError` and the client's queue moves on |
+| `handlerTimeoutMs` | `30000` | A slower `onMessage` (or `onConnection`) is reported to `onError` and the client's queue moves on |
+
+`maxBufferedBytes` is checked when the library sends its own replies (`NOTICE`, `OK`, `CLOSED`). Data your handler sends with `socket.send` is yours to bound. Raising `maxPendingPerClient` raises the worst-case memory one client can use along with it.
 
 For `AUTH`, the server only checks the shape (kind 22242) and the signature. Checking the challenge, the relay tag and `created_at` (NIP-42) is up to you:
 
@@ -198,10 +200,10 @@ All builders emit positional arrays exactly as they appear on the wire:
 ```js
 import { createReqMessage, createCloseMessage, createNoticeMessage, createOkMessage } from 'nostr-websocket-utils';
 
-console.log(createReqMessage('sub1', [{ kinds: [1] }])); // ["REQ","sub1",{"kinds":[1]}]
-console.log(createCloseMessage('sub1'));                 // ["CLOSE","sub1"]
-console.log(createNoticeMessage('hello'));               // ["NOTICE","hello"]
-console.log(createOkMessage('0'.repeat(64), true, ''));  // ["OK","000…",true,""]
+console.log(createReqMessage('sub1', [{ kinds: [1] }])); // [ 'REQ', 'sub1', { kinds: [ 1 ] } ]
+console.log(createCloseMessage('sub1'));                 // [ 'CLOSE', 'sub1' ]
+console.log(createNoticeMessage('hello'));               // [ 'NOTICE', 'hello' ]
+console.log(createOkMessage('0'.repeat(64), true, ''));  // [ 'OK', '000…', true, '' ]
 ```
 
 Tag filters use NIP-01 `#e` / `#p` keys (e.g. `{ kinds: [1], '#p': [pubkey] }`).
