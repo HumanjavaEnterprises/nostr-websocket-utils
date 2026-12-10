@@ -1,38 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nostr WebSocket Utils Browser Demo</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nostr WebSocket Utils Browser Demo</title>
 </head>
 <body>
-    <h1>Nostr WebSocket Utils Browser Demo</h1>
-    <div id="status"></div>
-    <div id="messages"></div>
+  <h1>Nostr WebSocket Utils Browser Demo</h1>
+  <div id="status"></div>
+  <ul id="messages"></ul>
 
-    <script src="../dist/browser/nostr-websocket-utils.min.js"></script>
-    <script>
-        // Example usage
-        const client = new NostrWebSocketUtils.NostrWSClient({
-            url: 'wss://relay.damus.io',
-            options: {
-                autoReconnect: true,
-                maxRetries: 3
-            }
-        });
+  <!-- Build first (npm run build), then serve the repo root over http. -->
+  <script type="module">
+    import { NostrWSClient, createReqMessage } from '../dist/browser/nostr-websocket-utils.min.js';
 
-        client.onMessage((message) => {
-            const messagesDiv = document.getElementById('messages');
-            messagesDiv.innerHTML += `<p>Received: ${JSON.stringify(message)}</p>`;
-        });
+    const status = document.getElementById('status');
+    const list = document.getElementById('messages');
 
-        client.onStatusChange((status) => {
-            const statusDiv = document.getElementById('status');
-            statusDiv.innerHTML = `Status: ${status}`;
-        });
+    const client = new NostrWSClient('wss://relay.damus.io', {
+      retryAttempts: 3,
+      onStateChange: (state) => { status.textContent = `Status: ${state}`; },
+      onMessage: (msg) => {
+        if (msg[0] !== 'EVENT') return;
+        const li = document.createElement('li');
+        li.textContent = msg[2].content; // textContent: relay content is untrusted
+        list.appendChild(li);
+      },
+    });
 
-        // Connect to the relay
-        client.connect();
-    </script>
+    await client.connect();
+    await client.sendMessage(createReqMessage('notes', [{ kinds: [1], limit: 10 }]));
+  </script>
 </body>
 </html>

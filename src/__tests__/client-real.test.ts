@@ -11,6 +11,7 @@ const { sockets } = vi.hoisted(() => ({ sockets: [] as MockSocket[] }));
 
 class MockSocket {
   url: string;
+  readyState = 0;
   send = vi.fn();
   close = vi.fn();
   private listeners: Record<string, ((...a: unknown[]) => void)[]> = {};
@@ -25,12 +26,13 @@ class MockSocket {
         this.emit('error', new Error('refused'));
         this.emit('close');
       } else {
+        this.readyState = 1;
         this.emit('open');
       }
     }, 0);
   }
 
-  on(event: string, cb: (...a: unknown[]) => void) {
+  addEventListener(event: string, cb: (...a: unknown[]) => void) {
     (this.listeners[event] ??= []).push(cb);
     return this;
   }

@@ -40,6 +40,8 @@ interface Delegation {
   pubkey: string;
   conditions: DelegationConditions;
   token: string;
+  /** The conditions query string exactly as it appeared in the tag (when extracted from an event). */
+  conditionsString?: string;
 }
 
 /**
@@ -111,10 +113,12 @@ export async function verifyDelegation(
   delegatorPubkey: string,
   delegateePubkey: string,
   token: string,
-  conditions: DelegationConditions
+  conditions: DelegationConditions | string
 ): Promise<boolean> {
   try {
-    const conditionsString = serializeConditions(conditions);
+    // A string is the conditions query exactly as signed (e.g. the delegation
+    // tag's 3rd element); it must be hashed verbatim, never re-serialized.
+    const conditionsString = typeof conditions === 'string' ? conditions : serializeConditions(conditions);
     const digest = delegationDigest(delegateePubkey, conditionsString);
     return schnorr.verify(hexToBytes(token), digest, hexToBytes(delegatorPubkey));
   } catch (error: unknown) {
@@ -149,7 +153,7 @@ export function extractDelegation(event: NostrEvent): Delegation | null {
     }
 
     const [, pubkey, conditionsString, token] = delegationTag;
-    return { pubkey, conditions: parseConditions(conditionsString), token };
+    return { pubkey, conditions: parseConditions(conditionsString), token, conditionsString };
   } catch (error: unknown) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     logger.error(`Failed to extract delegation: ${errorMessage}`);
@@ -188,11 +192,14 @@ export async function validateDelegatedEvent(event: NostrEvent): Promise<boolean
     }
 
     // Verify delegation token — delegator signs, delegatee is this event's author.
+    // Verify against the tag's original conditions string: re-serializing the
+    // parsed conditions would reject validly signed tokens whose conditions are
+    // written in a different order.
     return await verifyDelegation(
       delegation.pubkey,
       event.pubkey,
       delegation.token,
-      delegation.conditions
+      delegation.conditionsString ?? delegation.conditions
     );
   } catch (error: unknown) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';

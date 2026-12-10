@@ -1,5 +1,7 @@
 # TODO — nostr-websocket-utils
 
-## Next npm publish
+## Next npm publish (0.6.0)
 
-- [ ] Rebuild `dist/` and commit cosmetic cleanup (`dist/browser/report.html` drift). No functional changes — just aligning build output with current toolchain.
+- [x] Fixes from the 2026-11-10 review (W1–W11), see CHANGELOG.md.
+- [ ] Publish after nostr-crypto-utils (dependency order), then deprecate 0.5.0 with a pointer to 0.6.0.
+- [ ] node-red-contrib-nostr: adapt to `onMessage` receiving parsed frames (breaking change here).

@@ -1,26 +1,51 @@
 {
   "name": "nostr-websocket-utils",
-  "version": "0.5.0",
-  "description": "Robust WebSocket utilities for Nostr applications with automatic reconnection, supporting both ESM and CommonJS. Features channel-based messaging, heartbeat monitoring, message queueing, and comprehensive error handling with type-safe handlers.",
+  "version": "0.6.0",
+  "description": "WebSocket client and server utilities for Nostr relays: multi-relay failover with bounded reconnects, a bounded outbound queue, strict NIP-01 validation and signature verification of inbound frames, NIP-11 relay info, and an ESM browser build. ESM + CommonJS.",
+  "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "type": "module",
+  "browser": {
+    "./dist/index.js": "./dist/browser.js",
+    "./dist/cjs/index.js": "./dist/browser.js"
+  },
   "exports": {
     ".": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "require": "./dist/cjs/index.js",
-      "browser": "./dist/browser/nostr-websocket-utils.min.js"
+      "require": "./dist/cjs/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
     },
     "./crypto": {
       "types": "./dist/crypto/index.d.ts",
       "import": "./dist/crypto/index.js",
       "require": "./dist/cjs/crypto/index.js"
-    }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "!dist/**/__mocks__",
+    "!dist/**/__tests__",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20.19"
   },
   "scripts": {
-    "build": "npm run build:ts && npm run build:browser",
+    "build": "npm run clean && npm run build:ts && npm run build:browser",
     "build:ts": "tsc && tsc -p tsconfig.cjs.json && echo '{\"type\":\"commonjs\"}' > dist/cjs/package.json",
     "build:browser": "node esbuild.browser.mjs",
     "test": "vitest run",
@@ -32,7 +57,9 @@
     "prepublishOnly": "npm test && npm run lint",
     "docs": "typedoc",
     "docs:watch": "typedoc --watch",
-    "predeploy": "npm run build && npm run docs"
+    "predeploy": "npm run build && npm run docs",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [
     "nostr",
@@ -44,7 +71,6 @@
     "nostr-protocol",
     "websocket-client",
     "reconnection",
-    "heartbeat",
     "message-queue",
     "type-safe",
     "browser"
@@ -62,10 +88,7 @@
   "dependencies": {
     "@noble/curves": "^2.2.0",
     "@noble/hashes": "^2.2.0",
-    "@types/uuid": "^10.0.0",
-    "nostr-crypto-utils": "^0.9.1",
-    "pino": "^10.3.1",
-    "uuid": "^13.0.2",
+    "nostr-crypto-utils": "^0.10.0",
     "ws": "^8.21.1"
   },
   "devDependencies": {
@@ -74,21 +97,18 @@
     "@types/ws": "^8.18.1",
     "@typescript-eslint/eslint-plugin": "^8.65.0",
     "@typescript-eslint/parser": "^8.65.0",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "^0.28.1",
     "eslint": "^10.7.0",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.12.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   },
-  "files": [
-    "dist",
-    "examples/**/*",
-    "README.md",
-    "LICENSE"
-  ],
   "publishConfig": {
     "access": "public"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1"
   }
 }

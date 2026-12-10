@@ -1,20 +1,16 @@
+// Bundled ESM build of the browser entry, for CDN use without a bundler:
+//   import { NostrWSClient } from 'https://cdn.jsdelivr.net/npm/nostr-websocket-utils@0.6.0/dist/browser/nostr-websocket-utils.min.js';
+// Bundler users get the unbundled ESM `dist/browser.js` via the `browser` export condition.
 import { build } from 'esbuild';
 
-const result = await build({
+await build({
   entryPoints: ['src/browser.ts'],
   bundle: true,
   minify: true,
-  sourcemap: true,
-  format: 'iife',
-  globalName: 'NostrWebSocketUtils',
+  sourcemap: false,
+  format: 'esm',
   outfile: 'dist/browser/nostr-websocket-utils.min.js',
   target: ['es2020'],
   platform: 'browser',
-  metafile: true,
+  logLevel: 'warning',
 });
-
-// Print bundle size info
-const output = Object.entries(result.metafile.outputs)
-  .filter(([k]) => k.endsWith('.js'))
-  .map(([k, v]) => `${k}: ${(v.bytes / 1024).toFixed(1)}KB`);
-console.log('Browser bundle built:', output.join(', '));

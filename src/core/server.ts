@@ -9,7 +9,8 @@ import { createRateLimiter } from '../utils/rate-limiter.js';
 import { NostrWSServerOptions, NostrWSServerSocket } from '../types/websocket.js';
 import { NostrWSMessage } from '../types/messages.js';
 import { RateLimiter } from '../utils/rate-limiter.js';
-import { v4 as uuidv4 } from 'uuid';
+import { screenClientMessage, createClientFrameQueue, reply } from './server-guard.js';
+import { randomUUID } from 'node:crypto';
 
 const logger = createLogger('NostrWSServer');
 
@@ -25,7 +26,7 @@ export class NostrWSServer {
   constructor(options: NostrWSServerOptions) {
     this.options = {
       ...options,
-      port: options.port || 8080,
+      port: options.port ?? 8080,
       host: options.host || 'localhost',
       maxConnections: options.maxConnections || 1000,
       pingInterval: options.pingInterval || 30000,
@@ -52,13 +53,19 @@ export class NostrWSServer {
    * Set up WebSocket server event handlers
    */
   private setupServer(): void {
-    this.wss.on('connection', async (ws: WebSocket) => {
+    this.wss.on('connection', (ws: WebSocket) => {
       const socket = ws as NostrWSServerSocket;
-      socket.clientId = uuidv4();
+      socket.clientId = randomUUID();
       socket.subscriptions = new Set();
       socket.isAlive = true;
 
       logger.info(`Client connected: ${socket.clientId}`);
+
+      // The error listener goes first so no protocol error can go unhandled.
+      socket.on('error', (error: Error) => {
+        logger.error({ error, clientId: socket.clientId }, 'Client error');
+        this.reportError(error, socket);
+      });
 
       if (this.wss.clients.size > this.options.maxConnections!) {
         logger.warn(`Max connections (${this.options.maxConnections}) reached`);
@@ -66,43 +73,70 @@ export class NostrWSServer {
         return;
       }
 
-      socket.on('message', async (data: Buffer) => {
-        try {
-          const rawMessage = data.toString();
-          await this.handleMessage(socket, rawMessage);
-        } catch (error) {
-          logger.error({ error }, 'Error processing message');
-          this.options.onError?.(error as Error, socket);
-        }
-      });
-
-      socket.on('error', (error: Error) => {
-        logger.error({ error, clientId: socket.clientId }, 'Client error');
-        this.options.onError?.(error, socket);
-      });
-
       socket.on('close', () => {
         logger.info(`Client disconnected: ${socket.clientId}`);
-        this.options.onClose?.(socket);
+        try {
+          this.options.onClose?.(socket);
+        } catch (error) {
+          this.reportError(error, socket);
+        }
       });
 
       socket.on('pong', () => {
         socket.isAlive = true;
       });
 
-      await this.options.onConnection?.(socket);
+      const ready = (async () => {
+        try {
+          await this.options.onConnection?.(socket);
+        } catch (error) {
+          this.reportError(error, socket);
+        }
+      })();
+
+      // Frames are processed one at a time, in order, with a bounded backlog,
+      // after onConnection has settled.
+      const enqueue = createClientFrameQueue(
+        socket,
+        async (rawMessage: string) => {
+          try {
+            await this.handleMessage(socket, rawMessage);
+          } catch (error) {
+            logger.error({ error }, 'Error processing message');
+            this.reportError(error, socket);
+          }
+        },
+        {
+          ready,
+          maxPendingPerClient: this.options.maxPendingPerClient,
+          handlerTimeoutMs: this.options.handlerTimeoutMs,
+          onTimeout: error => this.reportError(error, socket),
+        }
+      );
+      socket.on('message', (data: Buffer) => enqueue(data.toString()));
     });
+  }
+
+  /** Report to onError; a throwing onError is only logged. */
+  private reportError(error: unknown, socket: NostrWSServerSocket): void {
+    try {
+      this.options.onError?.(error instanceof Error ? error : new Error(String(error)), socket);
+    } catch (e) {
+      logger.error({ error: e }, 'onError handler threw');
+    }
   }
 
   private async handleMessage(socket: NostrWSServerSocket, rawMessage: string) {
     try {
-      // Parse the message as a NostrWSMessage tuple
-      const message = JSON.parse(rawMessage) as NostrWSMessage;
+      // Parse, shape-check, verify and subscription-cap the frame; invalid
+      // frames are answered here and never reach onMessage.
+      const message: NostrWSMessage | null = await screenClientMessage(rawMessage, socket, this.options);
+      if (!message) return;
 
       // Rate limiting check
       if (this.rateLimiter && await this.rateLimiter.shouldLimit(socket.clientId, message)) {
         logger.debug(`Rate limit exceeded for client ${socket.clientId}`);
-        socket.send(JSON.stringify(['NOTICE', 'Rate limit exceeded']));
+        reply(socket, ['NOTICE', 'Rate limit exceeded'], this.options);
         return;
       }
 
@@ -110,10 +144,10 @@ export class NostrWSServer {
       try {
         await this.options.onMessage?.(message, socket);
       } catch (error) {
-        this.options.onError?.(error as Error, socket);
+        this.reportError(error, socket);
       }
     } catch (error) {
-      this.options.onError?.(error as Error, socket);
+      this.reportError(error, socket);
     }
   }
 

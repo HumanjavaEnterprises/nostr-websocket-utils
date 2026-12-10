@@ -3,9 +3,10 @@
  * @module types/logger
  */
 
-import type { Logger as PinoLogger } from 'pino';
+import type { Logger as BaseLogger } from '../utils/logger.js';
 
-export type Logger = PinoLogger;
+export type Logger = BaseLogger;
+export type { LogLevel } from '../utils/logger.js';
 
 /**
  * WebSocket context for logging

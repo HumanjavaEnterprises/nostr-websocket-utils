@@ -7,6 +7,131 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - unreleased
+
+Fixes from the 2026-11-10 review of the published 0.5.0 tarball. Minor bump
+(0.x) because of the breaking changes listed first.
+
+### Breaking
+- **`onMessage` receives the parsed, validated frame** (e.g. `['EVENT', subId, event]`)
+  instead of the raw JSON string. Frames that fail validation never reach it;
+  they go to the new `onInvalidMessage(raw, reason)`. Migration: drop your
+  `JSON.parse(msg)`.
+- **Inbound `EVENT`s are signature-verified by default.** Events whose id or
+  BIP-340 signature does not verify are dropped. Opt out with `verifyEvents: false`.
+- **Frames for subscriptions the client never opened are dropped.** The client
+  tracks `REQ` / `COUNT` ids sent through `sendMessage` (`CLOSE` and relay
+  `CLOSED` untrack); `EVENT` / `EOSE` / `CLOSED` / `COUNT` for other ids go to
+  `onInvalidMessage`. Opt out with `allowUnknownSubscriptions: true`.
+- **Inbound limits:** frames over `maxMessageBytes` (default 512 KiB) are dropped;
+  at most `maxPendingVerifications` (default 1000) frames wait for verification,
+  overflow is dropped and reported to `onError` once per burst. With `ws`, frames
+  over 4x `maxMessageBytes` close the connection.
+- **Server helpers screen client frames** (`createServer` and `NostrWSServer`):
+  malformed or non-client frames get a `NOTICE`, EVENT / AUTH events that fail
+  id/signature verification get `OK false`, and a REQ beyond
+  `maxSubscriptionsPerClient` (default 20) gets `CLOSED`; none of these reach
+  `onMessage`. Frames from one client are processed in order, yielding to the
+  event loop between frames. Opt out of signature checks with `verifyEvents: false`.
+- **Server per-client limits** close or drop abusive clients: unsent replies over
+  `maxBufferedBytes` (1 MiB) terminate the socket; `maxVerificationFailures`
+  (20 per 60 s) and a backlog over `maxPendingPerClient` (1000) close it with
+  1008; an `onMessage` slower than `handlerTimeoutMs` (30 s) is reported to
+  `onError` and skipped. `createServer` now attaches its listeners before
+  awaiting `onConnection` (early frames wait for it; a protocol error during
+  it no longer crashes the process), and a rejecting `onConnection` goes to
+  `onError` in both servers. `NostrWSServer` accepts `port: 0`.
+- **Tracked subscription ids** are dropped on an unexpected disconnect unless
+  their REQ is still queued, and are tracked before the send is queued (a
+  racing `disconnect()` clears them).
+- **Send queue is bounded by default:** `queueSize` 1000 and `maxRetries` 3
+  (both were unbounded). The queue is cleared when the client reaches `FAILED`
+  or `disconnect()` is called; each dropped message is reported to `onError`.
+  The send-retry delay is now its own option, `queueRetryDelay` (it used to
+  share `retryDelay` with reconnect backoff).
+- **`validateMessage` is stricter:** unknown types (incl. `toString`,
+  `__proto__`, internal `PING`/`PONG`/`error`) are rejected; `AUTH` and `COUNT`
+  are shape-checked; relay `EVENT` frames need a string subscription id; every
+  tag element must be a string; exact element counts for NOTICE/EOSE/CLOSE.
+  Event field checks use own properties.
+- **Browser build:** `dist/browser/nostr-websocket-utils.min.js` is now an ESM
+  module (it was an IIFE exposing `window.NostrWebSocketUtils`, which never
+  worked: it bundled `ws` and read `process`). Load it with `<script type="module">`.
+- **Logging:** `pino` is no longer a dependency and `LOG_LEVEL` is no longer read.
+  The default logger is a console logger at level `warn`; pass `logger` to change
+  it. The exported `Logger` type is now a small structural interface (pino
+  loggers still satisfy it).
+- **`engines.node` is `>=20.19`** (`@noble/*` 2.x is ESM-only; the CJS build
+  needs `require(esm)`).
+- Reconnect backoff: the first reconnect now waits `retryDelay` (was 2x), and the
+  reconnect budget and backoff only reset after a connection stays up
+  `stableConnectionMs` (default 5000); valid frames do not count.
+- The duplicate `ConnectionState` enum in `types/index` is gone; the one from
+  `types/messages` is exported everywhere (same values).
+
+### Fixed
+- **Browser entry works** (W1): new platform-neutral client using `globalThis.WebSocket`
+  (or `options.WebSocket`); no `ws`, no hard dependency on `process` (one guarded
+  `globalThis.process?.env` read inside nostr-crypto-utils' logger), no Node built-ins in the browser
+  graph. `exports["."]` now lists the `browser` condition first, pointing at ESM
+  `dist/browser.js`; new `./browser` subpath.
+- **`disconnect()` stays disconnected** (W2): it cancels pending reconnects and
+  detaches the socket before closing it, so its `close` event no longer schedules
+  a reconnect.
+- **Queue no longer spins** (W3): it pauses while not connected, schedules a single
+  retry timer after a failure, and `staleTimeout` is now passed through.
+- **Inbound frames validated** (W4): new `parseRelayMessage` / `validateRelayMessage`
+  check EVENT/OK/EOSE/CLOSED/NOTICE/AUTH/COUNT shapes; payloads are no longer
+  logged; `createServer` no longer logs every inbound message at info level.
+- **NIP-11** (W6): `getRelayInformation` now GETs the relay's own http(s) URL with
+  `Accept: application/nostr+json` and a timeout (it fetched the NIP-05 file).
+- **README and examples** (W7) rewritten against the real API; every code block
+  was run against a local relay stub. `new NostrWSClient(url)` accepts a single
+  string (it iterated the string's characters). Removed the client
+  "heartbeat" claim.
+- **Accept-then-drop relays** no longer get reconnected forever (the attempt
+  counter used to reset on every `open`).
+- **User callbacks** (`onMessage`, `onInvalidMessage`, `onStateChange`) may be
+  async; throws and rejections go to `onError`, and a throwing `onError` is only
+  logged (no unhandled rejections or uncaught exceptions).
+- **`disconnect()` while connecting** closes the in-flight socket at once (it
+  used to linger until `connectionTimeout`), and `connect(); disconnect();
+  connect()` now ends connected.
+- **HTTP body cap streams** (NIP-11 and NIP-05): the body is read chunk by chunk
+  and cancelled as soon as it passes the cap (a chunked body with no
+  content-length used to be buffered whole); the timeout covers the body.
+- **NIP-05** also rejects hosts the URL parser reads as an IPv4 number (e.g.
+  `0x7f.1`), a numeric last label, and non-ASCII identifiers, and requires the
+  parsed URL host to equal the validated domain.
+- **Connection timeout** (W8): a socket that times out is closed and its late
+  events are ignored, so it can no longer flip the client to `CONNECTED`; a
+  socket's `close` only drives reconnection after it opened, and there is a
+  single reconnect timer.
+- **Packaging** (W9, W10): dropped `uuid`/`@types/uuid` (uses `crypto.randomUUID`),
+  `pino`; no source maps, test mocks, `report.html` or examples in the tarball;
+  `dist/` is cleaned before each build; `sideEffects: false`.
+- **NIP-26** (W11): delegated events are verified against the tag's original
+  conditions string, so validly signed tokens with reordered conditions pass.
+  `verifyDelegation` also accepts the conditions string.
+- **NIP-05** (W11): `verifyNIP05Identifier` requires a plain DNS hostname (no path,
+  query, port, credentials or IP literal), refuses redirects, has a timeout and a
+  body-size cap.
+- `ENCRYPTED_DM_KIND_44` is marked deprecated: kind 44 is not a DM kind (NIP-17
+  uses kind 14 inside a gift wrap).
+
+### Added
+- `verifyEvent` (async; shape check + nostr-crypto-utils `verifySignature`),
+  `parseRelayMessage` / `validateRelayMessage` (shape-only),
+  `validateEventShape` (`validateEvent` is now a deprecated alias),
+  `relayInfoUrl`, `createLogger`, `getQueueSize()`, `getSubscriptions()`,
+  options `onStateChange`, `onInvalidMessage`, `WebSocket`, `maxMessageBytes`,
+  `maxPendingVerifications`, `allowUnknownSubscriptions`, `stableConnectionMs`;
+  server options `verifyEvents`, `maxSubscriptionsPerClient`.
+- Depends on `nostr-crypto-utils` `^0.10.0` (silent, strict `verifySignature`; no
+  module-load side effects, so it is also used by the browser entry).
+- Dev: vitest / @vitest/coverage-v8 ^4.1.12, `overrides.minimatch` ^11.0.1;
+  plain `npm audit` is clean.
+
 ## [0.5.0] - 2026-07-17
 
 This is a **breaking** release that fixes the wire/crypto layer. Prior versions

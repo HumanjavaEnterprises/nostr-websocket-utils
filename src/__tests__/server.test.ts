@@ -4,10 +4,12 @@ import { NostrWSServer } from '../core/nostr-server';
 import type { NostrWSMessage } from '../types/messages';
 import type { NostrWSServerSocket } from '../types/websocket';
 import { EventEmitter } from 'events';
+import { signEvent, randomKey } from './helpers/relay-stub';
 
-// Mock uuid to return consistent IDs
-vi.mock('uuid', () => ({
-  v4: vi.fn().mockReturnValue('test-client-id')
+// Mock randomUUID to return consistent IDs
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:crypto')>()),
+  randomUUID: vi.fn().mockReturnValue('test-client-id')
 }));
 
 // Mock the entire ws module
@@ -107,17 +109,8 @@ describe('NostrWSServer', () => {
     });
 
     it('should handle message events', async () => {
-      const message: NostrWSMessage = {
-        type: 'EVENT',
-        data: {
-          id: 'test',
-          pubkey: 'test',
-          created_at: 123,
-          kind: 1,
-          tags: [],
-          content: 'test'
-        }
-      };
+      // Inbound frames are shape-checked and signature-verified before onMessage.
+      const message = ['EVENT', signEvent(randomKey(), { content: 'test' })] as unknown as NostrWSMessage;
 
       // Emit the message event directly on the mock client
       mockClient.emit('message', Buffer.from(JSON.stringify(message)));

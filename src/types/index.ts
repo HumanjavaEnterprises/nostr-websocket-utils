@@ -30,16 +30,9 @@ export interface ExtendedWebSocket extends WebSocket {
   messageQueue?: NostrWSMessage[];
 }
 
-/**
- * WebSocket connection states
- */
-export enum ConnectionState {
-  CONNECTING = 'CONNECTING',
-  CONNECTED = 'CONNECTED',
-  DISCONNECTED = 'DISCONNECTED',
-  RECONNECTING = 'RECONNECTING',
-  FAILED = 'FAILED'
-}
+// Single source of truth for connection states (was duplicated here).
+import { ConnectionState } from './messages.js';
+export { ConnectionState };
 
 /**
  * Retry configuration options

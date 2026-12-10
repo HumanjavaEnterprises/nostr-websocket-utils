@@ -25,7 +25,7 @@ export class WebSocketTransport extends BaseTransport {
 
     try {
       if (endpoint.startsWith('ws://') && !endpoint.includes('localhost') && !endpoint.includes('127.0.0.1')) {
-        console.warn('[nostr-websocket] WARNING: Connecting over plaintext ws:// — messages are not encrypted');
+        logger.warn({ endpoint }, 'Connecting over plaintext ws:// — messages are not encrypted');
       }
 
       const ws = new WebSocket(endpoint);
