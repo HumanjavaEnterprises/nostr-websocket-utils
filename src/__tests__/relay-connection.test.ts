@@ -147,6 +147,39 @@ describe('RelayConnection', () => {
     conn.close();
   });
 
+  it('re-sends an unacknowledged publish after reconnect, once', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { conn, f } = setup({ publishTimeoutMs: 1e9 });
+    conn.connect();
+    f.last().serverOpen();
+    const p = conn.publish(EVENT);
+    f.last().serverClose();
+    vi.advanceTimersByTime(1);
+    f.last().serverOpen();
+    expect(f.last().frames()).toEqual([['EVENT', EVENT]]);
+    f.last().serverSend(['OK', EVENT.id, true, '']);
+    await expect(p).resolves.toMatchObject({ accepted: true });
+    conn.close();
+  });
+
+  it('backoff keeps growing when a relay opens then drops without sending anything', () => {
+    const delays: number[] = [];
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    const { conn, f } = setup({ reconnect: { initialMs: 100, maxMs: 1000 }, connectTimeoutMs: 1e9 });
+    conn.connect().catch(() => {});
+    for (let i = 0; i < 4; i++) {
+      f.last().serverOpen();
+      spy.mockClear();
+      f.last().serverClose();
+      const call = spy.mock.calls.find(([, ms]) => typeof ms === 'number' && ms < 1e9);
+      delays.push(call?.[1] as number);
+      vi.advanceTimersByTime(2000);
+    }
+    expect(delays).toEqual([99, 199, 399, 799]);
+    conn.close();
+  });
+
   it('publish rejects on timeout', async () => {
     const { conn, f } = setup({ publishTimeoutMs: 500 });
     conn.connect();

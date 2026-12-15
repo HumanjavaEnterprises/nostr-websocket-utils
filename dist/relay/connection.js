@@ -124,8 +124,9 @@ export class RelayConnection extends Emitter {
             reject = rej;
         });
         const timer = setTimeout(() => this.failPublish(event.id, new PublishTimeoutError()), this.publishTimeoutMs);
-        this.pending.set(event.id, { promise, resolve, reject, timer });
-        this.enqueueOrSend(JSON.stringify(['EVENT', event]), event.id);
+        const frame = JSON.stringify(['EVENT', event]);
+        this.pending.set(event.id, { promise, resolve, reject, timer, frame });
+        this.enqueueOrSend(frame, event.id);
         this.ensureConnecting();
         return promise;
     }
@@ -214,10 +215,15 @@ export class RelayConnection extends Emitter {
             if (this.ws !== ws)
                 return;
             this.clearConnectTimer();
-            this.attempts = 0;
             this.setState('open');
             for (const [id, sub] of this.subs) {
                 this.rawSend(JSON.stringify(['REQ', id, ...sub.filters]));
+            }
+            // Publishes sent on an earlier socket but never acknowledged.
+            const queuedIds = new Set(this.queue.map((q) => q.eventId));
+            for (const [id, p] of this.pending) {
+                if (!queuedIds.has(id))
+                    this.rawSend(p.frame);
             }
             const queued = this.queue.splice(0);
             for (const q of queued)
@@ -230,6 +236,8 @@ export class RelayConnection extends Emitter {
         ws.onmessage = (ev) => {
             if (this.ws !== ws)
                 return;
+            // Reset backoff only once the relay talks, so open-then-drop still backs off.
+            this.attempts = 0;
             this.armWatchdog();
             this.handleFrame(ev.data);
         };
