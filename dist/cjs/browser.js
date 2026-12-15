@@ -2,8 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.createCloseMessage = exports.createReqMessage = exports.createEventMessage = exports.validateEvent = exports.validateMessage = exports.silentLogger = exports.consoleLogger = exports.ConnectionState = exports.NostrWSClient = exports.PublishTimeoutError = exports.ConnectionClosedError = exports.QueueOverflowError = exports.RelayPool = exports.RelayConnection = void 0;
 /**
- * @file Browser IIFE bundle (global `NostrWebSocketUtils`). Relay client and
- * NIP-01 wire helpers only; crypto lives in the ESM build.
+ * @file Browser entry: built as ESM/CJS for bundlers and as the script-tag
+ * IIFE (global `NostrWebSocketUtils`). Relay client and NIP-01 wire helpers
+ * only; crypto lives in the root entry.
  */
 const connection_js_1 = require("./relay/connection.js");
 Object.defineProperty(exports, "RelayConnection", { enumerable: true, get: function () { return connection_js_1.RelayConnection; } });

@@ -1,6 +1,7 @@
 /**
- * @file Browser IIFE bundle (global `NostrWebSocketUtils`). Relay client and
- * NIP-01 wire helpers only; crypto lives in the ESM build.
+ * @file Browser entry: built as ESM/CJS for bundlers and as the script-tag
+ * IIFE (global `NostrWebSocketUtils`). Relay client and NIP-01 wire helpers
+ * only; crypto lives in the root entry.
  */
 import { RelayConnection } from './relay/connection.js';
 import { RelayPool } from './relay/pool.js';
