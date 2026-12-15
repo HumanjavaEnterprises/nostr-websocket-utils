@@ -9,22 +9,24 @@
 
 A TypeScript library for building Nostr protocol WebSocket clients and servers.
 
-> **Release note — v0.5.0 (staged, pending publish).** Part of the coordinated
-> 2026-07 correctness pass across the Nostr library family, verified against a
-> shared known-answer vector set (NIP-44 v2 / NIP-49 / NIP-19 TLV / BIP-340). This
-> release rebuilds the NIP-01 wire builders to spec and adds real crypto tests. The
-> family dogfoods only its own libraries — no upstream `nostr-tools` dependency.
+It runs the same way in browsers, phone webviews and React Native, web workers
+and Node 22.12+: the client uses the platform `WebSocket` and has no Node
+dependencies. A relay server lives in the separate `nostr-websocket-utils/node`
+entry point.
 
 ## Features
 
-- 🚀 Full Nostr protocol support with nostr-crypto-utils integration
-- 🔒 Secure WebSocket connections
-- ♥️ Heartbeat mechanism for connection health
-- 🔄 Automatic reconnection handling
-- 📝 Comprehensive logging with Pino v8
-- 🎯 Type-safe message handling
-- 📦 Easy to use API
-- 🧪 Vitest-powered test suite
+- Relay client built on the platform `WebSocket` (or any socket you inject)
+- Subscriptions restored automatically after every reconnect
+- Reconnect with exponential backoff and full jitter
+- Stall watchdog: reconnects when a relay goes silent while you are subscribed
+- `pause()` / `resume()` for apps moving to the background and back
+- Per-relay connection state events, so an app can show live status
+- `publish()` returns the relay's `OK` result (accepted or rejected, with reason)
+- `EOSE`, `CLOSED`, `NOTICE` and NIP-42 `AUTH` challenges handled
+- Bounded send queues; nothing grows without limit while offline
+- Pluggable logger (pino-compatible), silent by default
+- NIP-01 wire builders and validators, NIP-04/44/46 helpers via nostr-crypto-utils
 
 ## NIPs Support Status
 
@@ -114,65 +116,77 @@ The package includes:
 npm install nostr-websocket-utils
 ```
 
-## Quick Start
+Requires Node 22.12+ when used in Node. For the server entry point also install
+the optional peer dependency: `npm install ws`.
 
-### Creating a Nostr WebSocket Client
-
-```typescript
-import { NostrWSClient } from 'nostr-websocket-utils';
-
-const client = new NostrWSClient('wss://relay.example.com', {
-  logger: console,
-  heartbeatInterval: 30000,
-  handlers: {
-    message: async (msg) => console.log('Received:', msg),
-    error: (err) => console.error('Error:', err),
-    close: () => console.log('Connection closed')
-  }
-});
-
-await client.connect();
-```
-
-### Creating a Nostr WebSocket Server
+## Quick start: browser, phone or Node
 
 ```typescript
-import { createNostrServer } from 'nostr-websocket-utils';
+import { RelayPool } from 'nostr-websocket-utils';
 
-const server = await createNostrServer(8080, {
-  logger: console,
-  heartbeatInterval: 30000,
-  handlers: {
-    message: async (ws, msg) => {
-      console.log('Received message:', msg);
-      // Handle the message
-    }
-  }
+const pool = new RelayPool(['wss://relay.one.example', 'wss://relay.two.example']);
+
+// Live status per relay: idle | connecting | open | reconnecting | paused | failed | closed
+pool.on('state', (url, state) => console.log(url, state));
+pool.on('notice', (url, message) => console.log('notice from', url, message));
+
+// Subscribe. Events are de-duplicated across relays, and the subscription
+// is re-sent automatically after any reconnect.
+const sub = pool.subscribe([{ kinds: [1], limit: 20 }], {
+  onEvent: (event, relay) => console.log(relay, event.content),
+  onEose: () => console.log('caught up'),
+  onClosed: (reason, relay) => console.log(relay, 'closed the subscription:', reason)
+});
+
+// Publish a signed event and see what each relay said.
+const results = await pool.publish(signedEvent);
+// [{ relay: 'wss://relay.one.example', accepted: true, message: '' }, ...]
+
+sub.close();
+```
+
+### Background and foreground
+
+Phones suspend sockets in the background. Pause on hide and resume on show;
+subscriptions and queued messages are kept and restored.
+
+```typescript
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pool.pause();
+  else pool.resume();
 });
 ```
 
-## Browser Usage
+### One relay
 
-This library now supports direct browser usage! You can use it in your client-side applications in two ways:
+`RelayConnection` is the single-relay building block behind `RelayPool`:
 
-### Via NPM (Recommended)
+```typescript
+import { RelayConnection } from 'nostr-websocket-utils';
 
-```javascript
-import { NostrWSClient } from 'nostr-websocket-utils';
-
-const client = new NostrWSClient({
-  url: 'wss://relay.damus.io',
-  options: {
-    autoReconnect: true,
-    maxRetries: 3
-  }
+const relay = new RelayConnection('wss://relay.example', {
+  reconnect: { initialMs: 500, maxMs: 30_000 }, // or false
+  stallTimeoutMs: 60_000, // 0 disables the watchdog
+  publishTimeoutMs: 10_000,
+  maxQueue: 100
 });
-
-client.onMessage((message) => {
-  console.log('Received:', message);
+relay.on('auth', (challenge) => {
+  // NIP-42: sign a kind 22242 event, then
+  // relay.sendRaw(['AUTH', signedAuthEvent]);
 });
+await relay.connect();
+const { accepted, message } = await relay.publish(signedEvent);
+```
 
-client.connect();
+### Custom sockets and logging
+
+```typescript
+import { RelayPool, consoleLogger } from 'nostr-websocket-utils';
+
+const pool = new RelayPool(urls, {
+  socketFactory: (url) => new MyWebSocket(url), // anything WHATWG WebSocket-shaped
+  logger: consoleLogger('debug')                 // or a pino logger
+});
 ```
 
 ### Via CDN
@@ -180,89 +194,56 @@ client.connect();
 ```html
 <script src="https://unpkg.com/nostr-websocket-utils/dist/browser/nostr-websocket-utils.min.js"></script>
 <script>
-  const client = new NostrWebSocketUtils.NostrWSClient({
-    url: 'wss://relay.damus.io',
-    options: {
-      autoReconnect: true,
-      maxRetries: 3
-    }
-  });
-
-  client.onMessage((message) => {
-    console.log('Received:', message);
-  });
-
-  client.connect();
+  const pool = new NostrWebSocketUtils.RelayPool(['wss://relay.example']);
+  pool.subscribe([{ kinds: [1], limit: 5 }], { onEvent: (e) => console.log(e.content) });
 </script>
 ```
 
-### Features in Browser Environment
+The browser bundle contains the relay client and the NIP-01 helpers. Import the
+ESM build for crypto helpers.
 
-- Direct WebSocket connections to Nostr relays
-- Automatic reconnection handling
-- Message queueing
-- Type-safe handlers
-- Full compatibility with browser environments
-- Source maps for better debugging
+### NostrWSClient (compatibility)
 
-See the `examples/browser.html` file for a complete example of browser usage.
+`NostrWSClient` keeps the 0.5.x shape (raw messages, failover across a list of
+relays) on top of the new client. REQ subscriptions sent through it are
+re-sent after a reconnect.
+
+```typescript
+import { NostrWSClient } from 'nostr-websocket-utils';
+
+const client = new NostrWSClient(['wss://relay.example'], {
+  onMessage: (raw) => console.log(raw),
+  onStateChange: (state) => console.log(state)
+});
+await client.connect();
+await client.sendMessage(['REQ', 'sub1', { kinds: [1] }]);
+```
+
+## Server (Node)
+
+```typescript
+import { createServer } from 'nostr-websocket-utils/node';
+
+const server = createServer({
+  port: 8080,
+  handlers: {
+    message: async (socket, message) => {
+      console.log('Received message:', message);
+    }
+  }
+});
+```
 
 ## Dependencies
 
-This package uses:
-- nostr-crypto-utils (^0.7.0) for cryptographic operations
-- @noble/curves + @noble/hashes (^2.0.1) for NIP-26 schnorr delegation tokens
-- pino (^10.3.1) for logging
-- ws (^8.19.0) for WebSocket functionality
-- uuid (^13.0.0) for unique identifiers
+- nostr-crypto-utils (^0.10.0) for cryptographic operations
+- @noble/curves + @noble/hashes (^2.2.0) for NIP-13 hashing and NIP-26 delegation
+- ws (^8, optional peer dependency) for the server in `nostr-websocket-utils/node`
 
 ## Documentation
 
-Comprehensive API documentation is available in our [documentation site](https://humanjavaenterprises.github.io/nostr-websocket-utils/). Here's what you'll find:
-
-### Core Components
-- [NostrWSClient](docs/classes/NostrWSClient.md) - WebSocket client implementation
-- [NostrWSServer](docs/classes/NostrWSServer.md) - WebSocket server implementation
-- [NostrServer](docs/classes/NostrServer.md) - High-level Nostr server
-
-### Types and Interfaces
-- [NostrWSMessage](docs/type-aliases/NostrWSMessage.md) - Message structure
-- [NostrWSOptions](docs/interfaces/NostrWSOptions.md) - Configuration options
-- [NostrWSSubscription](docs/interfaces/NostrWSSubscription.md) - Subscription interface
-- [ExtendedWebSocket](docs/interfaces/ExtendedWebSocket.md) - Enhanced WebSocket interface
-
-### Utility Functions
-- [createServer](docs/functions/createServer.md) - Server creation helper
-- [getLogger](docs/functions/getLogger.md) - Logging utility
-
-### Type Definitions
-- [ConnectionState](docs/enumerations/ConnectionState.md) - Connection state enumeration
-- [Global Types](docs/globals.md) - Global type definitions
-
-## Examples
-
-### Subscribe to a Channel
-
-```typescript
-client.subscribe('my-channel', {
-  filter: {
-    authors: ['pubkey1', 'pubkey2'],
-    kinds: [1]
-  }
-});
-```
-
-### Broadcast a Message
-
-```typescript
-server.broadcast({
-  type: 'event',
-  data: {
-    content: 'Hello everyone!',
-    kind: 1
-  }
-});
-```
+API documentation: [documentation site](https://humanjavaenterprises.github.io/nostr-websocket-utils/).
+See [CHANGELOG.md](CHANGELOG.md) for the 0.6.0 migration notes.
 
 ## Security
 

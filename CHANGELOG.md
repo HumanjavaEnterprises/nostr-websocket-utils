@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - Unreleased
+
+The relay client now works in browsers, phone webviews, React Native and web
+workers. The 0.5.x browser bundle could not connect to a relay (it bundled a
+Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
+
+### Added
+- `RelayConnection`: one relay over the platform `WebSocket` (or an injected
+  `socketFactory`). Reconnect with exponential backoff and full jitter;
+  subscriptions re-sent after every reconnect; stall watchdog (reconnects when
+  nothing arrives for `stallTimeoutMs` while subscribed); `pause()` / `resume()`;
+  connection `state` events; bounded send queue (`maxQueue`, default 100; the
+  oldest queued publish is rejected with `QueueOverflowError`).
+- `subscribe(filters, { onEvent, onEose, onClosed })` returning a handle with
+  `close()`. `EOSE` fires `onEose` once; `CLOSED` ends the subscription and is
+  not replayed; `NOTICE` and NIP-42 `AUTH` are emitted as events.
+- `publish(event)` resolves with the relay's `OK` result
+  `{ accepted, message, relay }`; rejects with `PublishTimeoutError`,
+  `QueueOverflowError` or `ConnectionClosedError`.
+- `RelayPool`: the same API across several relays, events de-duplicated by id,
+  one `onEose` once every relay is done (or after `eoseTimeoutMs`), per-relay
+  publish results, and `state` events carrying the relay URL.
+- `consoleLogger()` and `silentLogger`; `NostrWSClientOptions.onStateChange` and
+  `socketFactory`.
+- `check:pkg` script (publint, attw, `npm pack --dry-run`), run on publish.
+
+### Changed
+- `NostrWSClient` is now a thin wrapper over `RelayConnection`. It keeps
+  `connect` / `disconnect` / `sendMessage` / `onMessage` / `getConnectionState`
+  and relay failover, and now re-sends REQ subscriptions after a reconnect.
+- `nostr-crypto-utils` ^0.10.0.
+- NIP-13 hashing uses `@noble/hashes` instead of Node `crypto`.
+- The browser bundle exports `RelayPool`, `RelayConnection`, `NostrWSClient`
+  and the NIP-01 builders and validators.
+
+### Breaking
+- **Server code moved to `nostr-websocket-utils/node`:** `NostrWSServer`,
+  `NostrServer`, `createServer`, transports, metrics, rate limiters and the
+  `ws`-typed server types (`ExtendedWebSocket`, `NostrWSServerSocket`, ...).
+- **`ws` is an optional peer dependency.** Install it to use `./node`.
+- **pino removed.** The default logger is silent; pass any pino-compatible
+  logger as `logger`. `getLogger()` / `createLogger()` return the silent logger.
+- **Reconnect is on by default** in `NostrWSClient` (`retryAttempts` defaults to
+  Infinity, backoff capped at 30 s). Set `retryAttempts: 0` for the old behaviour.
+  Backoff now uses full jitter.
+- `NostrWSClient` options: `maxRetries` has no effect; queued messages are sent
+  once on reconnect, held up to `queueSize` (default 100, oldest dropped).
+- `MessageQueue` `maxSize` defaults to 100, and stale items are also removed on
+  enqueue.
+- `NostrWSOptions.WebSocketImpl` replaced by `socketFactory`.
+- `uuid` removed (server client ids use `crypto.randomUUID()`).
+- Node >= 22.12.
+- Sourcemaps and `examples/` are no longer in the published package.
+
 ## [0.5.0] - 2026-07-17
 
 This is a **breaking** release that fixes the wire/crypto layer. Prior versions
