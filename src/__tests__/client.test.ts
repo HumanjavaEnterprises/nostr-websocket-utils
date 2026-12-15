@@ -109,6 +109,19 @@ describe('NostrWSClient (compat wrapper)', () => {
     expect(f.sockets).toHaveLength(4);
   });
 
+  it('uses retryDelay as the first backoff ceiling', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    const f = fakeFactory();
+    const client = new NostrWSClient('wss://a.test', { socketFactory: f.factory, retryDelay: 1000 });
+    const p = client.connect();
+    f.last().serverOpen();
+    await p;
+    f.last().serverClose();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(f.sockets).toHaveLength(2);
+    await client.disconnect();
+  });
+
   it('restores the reconnect budget after stableConnectionMs of uptime', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const f = fakeFactory();

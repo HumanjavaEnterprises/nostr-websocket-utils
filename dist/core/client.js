@@ -182,9 +182,9 @@ export class NostrWSClient {
             this.setState(ConnectionState.FAILED);
             return;
         }
-        this.reconnectAttempts++;
         const base = this.options.retryDelay ?? 1000;
         const delay = Math.floor(Math.random() * Math.min(MAX_DELAY, base * 2 ** this.reconnectAttempts));
+        this.reconnectAttempts++;
         this.setState(ConnectionState.RECONNECTING);
         this.logger.info({ attempt: this.reconnectAttempts, delay }, 'Reconnecting');
         this.reconnectTimeout = setTimeout(() => {
