@@ -10,7 +10,7 @@
 A TypeScript library for building Nostr protocol WebSocket clients and servers.
 
 It runs the same way in browsers, phone webviews and React Native, web workers
-and Node 22.12+: the client uses the platform `WebSocket` and has no Node
+and Node 24.24+: the client uses the platform `WebSocket` and has no Node
 dependencies. A relay server lives in the separate `nostr-websocket-utils/node`
 entry point.
 
@@ -116,7 +116,7 @@ The package includes:
 npm install nostr-websocket-utils
 ```
 
-Requires Node 22.12+ when used in Node. For the server entry point also install
+Requires Node 24.24+ when used in Node. For the server entry point also install
 the optional peer dependency: `npm install ws`.
 
 ## Quick start: browser, phone or Node
