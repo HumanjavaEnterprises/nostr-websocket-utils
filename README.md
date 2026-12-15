@@ -202,12 +202,12 @@ const pool = new RelayPool(urls, {
 The browser bundle contains the relay client and the NIP-01 helpers. Import the
 ESM build for crypto helpers.
 
-`nostr-websocket-utils/browser` points at this same script. It defines the
-`NostrWebSocketUtils` global and has no ES exports, so load it with a script
-tag. In a bundled app (esbuild, Vite, webpack, Metro) import from the root
-entry instead: `import { RelayPool } from 'nostr-websocket-utils'`. The root
-entry has no `ws`, `pino` or `node:` imports, but it currently also bundles the
-crypto helpers (about 86 KB minified, versus about 17 KB for the script build).
+`nostr-websocket-utils/browser` also works as an import in a bundled app
+(ESM and CommonJS); the script above is its fallback for plain script tags.
+For the smallest bundle, import the relay client on its own:
+`import { RelayPool } from 'nostr-websocket-utils/relay'` (about 12 KB
+minified, no crypto helpers). The root entry has no `ws`, `pino` or `node:`
+imports, but it also bundles the crypto helpers (about 86 KB minified).
 
 ### NostrWSClient (compatibility)
 

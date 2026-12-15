@@ -14,6 +14,11 @@ workers. The 0.5.x browser bundle could not connect to a relay (it bundled a
 Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
 
 ### Added
+- `nostr-websocket-utils/relay` subpath: `RelayConnection`, `RelayPool`, their
+  types and error classes, without the crypto helpers (about 12 KB minified).
+- `nostr-websocket-utils/browser` now has ESM and CommonJS exports for
+  bundlers; it previously pointed only at the script-tag build and imported as
+  `undefined`.
 - `RelayConnection`: one relay over the platform `WebSocket` (or an injected
   `socketFactory`). Reconnect with exponential backoff and full jitter;
   subscriptions re-sent after every reconnect; stall watchdog (reconnects when

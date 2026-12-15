@@ -37,7 +37,27 @@
         "default": "./dist/cjs/crypto/index.js"
       }
     },
-    "./browser": "./dist/browser/nostr-websocket-utils.min.js",
+    "./relay": {
+      "import": {
+        "types": "./dist/relay/index.d.ts",
+        "default": "./dist/relay/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/relay/index.d.ts",
+        "default": "./dist/cjs/relay/index.js"
+      }
+    },
+    "./browser": {
+      "import": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "require": {
+        "types": "./dist/cjs/browser.d.ts",
+        "default": "./dist/cjs/browser.js"
+      },
+      "default": "./dist/browser/nostr-websocket-utils.min.js"
+    },
     "./package.json": "./package.json"
   },
   "typesVersions": {
@@ -47,6 +67,12 @@
       ],
       "crypto": [
         "./dist/cjs/crypto/index.d.ts"
+      ],
+      "relay": [
+        "./dist/cjs/relay/index.d.ts"
+      ],
+      "browser": [
+        "./dist/cjs/browser.d.ts"
       ]
     }
   },
@@ -67,7 +93,7 @@
     "docs": "typedoc",
     "docs:watch": "typedoc --watch",
     "predeploy": "npm run build && npm run docs",
-    "check:pkg": "publint && attw --pack . --exclude-entrypoints ./browser && npm pack --dry-run"
+    "check:pkg": "publint && attw --pack . && npm pack --dry-run"
   },
   "keywords": [
     "nostr",
