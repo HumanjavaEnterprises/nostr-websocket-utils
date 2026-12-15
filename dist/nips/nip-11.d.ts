@@ -29,11 +29,20 @@ export interface RelayInformation {
     };
 }
 /**
- * Fetches relay information document
+ * Convert a relay's ws(s):// URL to the http(s):// URL its NIP-11 document is served from.
+ * @throws if the URL is not ws://, wss://, http:// or https://
+ */
+export declare function relayInfoUrl(url: string): string;
+/**
+ * Fetches a relay's NIP-11 information document: an HTTP GET on the relay's
+ * own URL (ws->http, wss->https) with `Accept: application/nostr+json`.
  * @param url - Relay URL (ws:// or wss://)
+ * @param options - `timeoutMs` (default 10000)
  * @returns {Promise<RelayInformation>} Relay information
  */
-export declare function getRelayInformation(url: string): Promise<RelayInformation>;
+export declare function getRelayInformation(url: string, options?: {
+    timeoutMs?: number;
+}): Promise<RelayInformation>;
 /**
  * Checks if relay meets requirements
  * @param relay - Relay information

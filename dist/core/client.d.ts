@@ -12,7 +12,6 @@ import type { NostrWSClientOptions } from '../types/client.js';
  * re-sent after a reconnect; CLOSE removes them.
  */
 export declare class NostrWSClient {
-    private readonly relayUrls;
     private readonly options;
     private conn;
     private readonly logger;
@@ -22,7 +21,18 @@ export declare class NostrWSClient {
     private reconnectTimeout;
     private readonly buffer;
     private readonly subs;
-    constructor(relayUrls: string[], options?: NostrWSClientOptions);
+    private readonly relayUrls;
+    /** When the current connection opened (ms epoch), or 0. */
+    private connectedAt;
+    /** Socket still opening, closed by disconnect(). */
+    private opening;
+    /** Bumped by disconnect() so an in-flight connect() cannot install itself afterwards. */
+    private generation;
+    /**
+     * @param relays - One relay URL or a non-empty list to fail over between
+     * @param options - Client options
+     */
+    constructor(relays: string | string[], options?: NostrWSClientOptions);
     /**
      * Connect to the first reachable relay.
      */

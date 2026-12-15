@@ -4,6 +4,7 @@ import { NostrServer as NostrWSServer } from '../node';
 import type { NostrWSMessage } from '../types/messages';
 import type { NostrWSServerSocket } from '../node';
 import { EventEmitter } from 'events';
+import { signEvent, randomKey } from './helpers/relay-stub';
 
 // Consistent client ids
 vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue('test-client-id' as `${string}-${string}-${string}-${string}-${string}`);
@@ -105,17 +106,8 @@ describe('NostrWSServer', () => {
     });
 
     it('should handle message events', async () => {
-      const message: NostrWSMessage = {
-        type: 'EVENT',
-        data: {
-          id: 'test',
-          pubkey: 'test',
-          created_at: 123,
-          kind: 1,
-          tags: [],
-          content: 'test'
-        }
-      };
+      // Inbound frames are shape-checked and signature-verified before onMessage.
+      const message = ['EVENT', signEvent(randomKey(), { content: 'test' })] as unknown as NostrWSMessage;
 
       // Emit the message event directly on the mock client
       mockClient.emit('message', Buffer.from(JSON.stringify(message)));

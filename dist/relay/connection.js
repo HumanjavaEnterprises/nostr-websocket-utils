@@ -10,6 +10,7 @@ import { ConnectionClosedError, PublishTimeoutError, QueueOverflowError } from '
 import { validateMessage } from '../nips/nip-01.js';
 import { silentLogger } from '../utils/logger.js';
 const OPEN = 1;
+const utf8 = new TextEncoder();
 let subCounter = 0;
 const subPrefix = Math.random().toString(36).slice(2, 8);
 function defaultSocketFactory(url) {
@@ -40,6 +41,8 @@ export class RelayConnection extends Emitter {
         this.subs = new Map();
         this.pending = new Map();
         this.queue = [];
+        /** When the current socket opened (ms epoch), or 0. */
+        this.openedAt = 0;
         this.url = url;
         this.factory = options.socketFactory ?? defaultSocketFactory;
         this.log = options.logger ?? silentLogger;
@@ -49,12 +52,14 @@ export class RelayConnection extends Emitter {
                 : {
                     initialMs: options.reconnect?.initialMs ?? 500,
                     maxMs: options.reconnect?.maxMs ?? 30000,
-                    maxAttempts: options.reconnect?.maxAttempts ?? Infinity
+                    maxAttempts: options.reconnect?.maxAttempts ?? Infinity,
+                    stableMs: options.reconnect?.stableMs ?? 5000
                 };
         this.connectTimeoutMs = options.connectTimeoutMs ?? 10000;
         this.stallTimeoutMs = options.stallTimeoutMs ?? 60000;
         this.publishTimeoutMs = options.publishTimeoutMs ?? 10000;
         this.maxQueue = Math.max(1, options.maxQueue ?? 100);
+        this.maxMessageBytes = options.maxMessageBytes ?? 512 * 1024;
     }
     /** Current connection state. */
     get state() {
@@ -193,6 +198,7 @@ export class RelayConnection extends Emitter {
     openSocket() {
         this.clearTimers();
         this.dropSocket();
+        this.openedAt = 0;
         this.setState(this.attempts > 0 ? 'reconnecting' : 'connecting');
         let ws;
         try {
@@ -215,6 +221,7 @@ export class RelayConnection extends Emitter {
             if (this.ws !== ws)
                 return;
             this.clearConnectTimer();
+            this.openedAt = Date.now();
             this.setState('open');
             for (const [id, sub] of this.subs) {
                 this.rawSend(JSON.stringify(['REQ', id, ...sub.filters]));
@@ -236,8 +243,6 @@ export class RelayConnection extends Emitter {
         ws.onmessage = (ev) => {
             if (this.ws !== ws)
                 return;
-            // Reset backoff only once the relay talks, so open-then-drop still backs off.
-            this.attempts = 0;
             this.armWatchdog();
             this.handleFrame(ev.data);
         };
@@ -261,6 +266,11 @@ export class RelayConnection extends Emitter {
         if (this._state === 'paused' || this._state === 'closed')
             return;
         const r = this.reconnectOpts;
+        // Restore the budget only after the socket stayed up for stableMs, so a
+        // relay that accepts (maybe sends a NOTICE) and then drops still runs out.
+        if (r && this.openedAt && Date.now() - this.openedAt >= r.stableMs)
+            this.attempts = 0;
+        this.openedAt = 0;
         if (!r || this.attempts >= r.maxAttempts) {
             this.queue.length = 0;
             this.rejectAllPending(new ConnectionClosedError('Relay connection failed'));
@@ -279,6 +289,11 @@ export class RelayConnection extends Emitter {
     }
     handleFrame(data) {
         const raw = typeof data === 'string' ? data : String(data);
+        // A UTF-8 byte is at least one UTF-16 unit, so only measure when it could matter.
+        if (raw.length > this.maxMessageBytes || (raw.length * 3 > this.maxMessageBytes && utf8.encode(raw).length > this.maxMessageBytes)) {
+            this.log.warn({ url: this.url, length: raw.length }, 'dropped oversize frame');
+            return;
+        }
         let frame;
         try {
             frame = JSON.parse(raw);

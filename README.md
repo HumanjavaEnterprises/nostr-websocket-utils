@@ -233,13 +233,27 @@ import { createServer } from 'nostr-websocket-utils/node';
 
 const server = createServer({
   port: 8080,
-  handlers: {
-    message: async (socket, message) => {
-      console.log('Received message:', message);
-    }
-  }
+  onMessage: async (message, socket) => {
+    // Only shape-checked frames arrive here; EVENT and AUTH signatures are verified.
+    console.log('Received message:', message);
+  },
+  onError: (error) => console.error(error)
 });
 ```
+
+Every client is screened before `onMessage`. Malformed frames get a NOTICE,
+events with a bad id or signature get `OK false`, and a REQ over the
+subscription cap gets `CLOSED`. Each client's frames are processed in order
+with a bounded backlog, so one client cannot stall the others.
+
+| Option | Default | Effect |
+|---|---|---|
+| `verifyEvents` | `true` | Verify id and signature of inbound EVENT and AUTH events |
+| `maxSubscriptionsPerClient` | 20 | Open subscriptions per client |
+| `maxBufferedBytes` | 1 MiB | Terminate a client whose unsent replies pass this (it stopped reading) |
+| `maxVerificationFailures` | 20 | Bad events per 60 s before the client is closed with 1008 |
+| `maxPendingPerClient` | 1000 | Frames waiting per client before it is closed with 1008 |
+| `handlerTimeoutMs` | 30000 | Longest `onConnection`, or `onMessage` for one frame, before it is reported and skipped |
 
 ## Dependencies
 

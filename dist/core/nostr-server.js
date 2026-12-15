@@ -1,5 +1,6 @@
 import { WebSocketServer } from 'ws';
 import { getLogger } from '../utils/logger.js';
+import { screenClientMessage, createClientFrameQueue } from './server-guard.js';
 const logger = getLogger('NostrWSServer');
 /**
  * Represents a Nostr WebSocket server
@@ -11,6 +12,8 @@ export class NostrWSServer {
      * @param {NostrWSServerOptions} options - Server configuration options
      */
     constructor(options) {
+        /** Live per-client frame queues, disposed on close and on stop(). */
+        this.queues = new Set();
         this.server = new WebSocketServer({
             port: options.port,
             host: options.host,
@@ -21,66 +24,77 @@ export class NostrWSServer {
          *
          * @param {WebSocket} ws - The connected WebSocket client
          */
-        this.server.on('connection', async (ws) => {
+        this.server.on('connection', (ws) => {
             const socket = ws;
             socket.clientId = globalThis.crypto.randomUUID();
             socket.subscriptions = new Set();
             socket.isAlive = true;
             logger.info(`Client connected: ${socket.clientId}`);
-            /**
-             * Calls the onConnection handler if provided
-             */
-            await options.onConnection?.(socket);
-            /**
-             * Handles incoming messages from the client
-             *
-             * @param {Buffer} data - The incoming message data
-             */
-            socket.on('message', async (data) => {
+            const reportError = (error) => {
                 try {
-                    const message = JSON.parse(data.toString());
-                    logger.info({ data: message }, 'Received message');
-                    /**
-                     * Calls the onMessage handler if provided
-                     */
+                    options.onError?.(error instanceof Error ? error : new Error(String(error)), socket);
+                }
+                catch (e) {
+                    logger.error({ error: e }, 'onError handler threw');
+                }
+            };
+            // Attach every listener before running onConnection: a protocol error
+            // (e.g. an oversize frame) during an async onConnection must reach the
+            // 'error' listener instead of crashing the process, and early frames are
+            // held (bounded) until onConnection settles.
+            socket.on('error', (error) => {
+                logger.error({ error, clientId: socket.clientId }, 'Client error');
+                reportError(error);
+            });
+            socket.on('close', () => {
+                logger.info(`Client disconnected: ${socket.clientId}`);
+                try {
+                    options.onClose?.(socket);
+                }
+                catch (error) {
+                    reportError(error);
+                }
+            });
+            // Rejections (and sync throws) are reported once by the queue.
+            const ready = (async () => {
+                await options.onConnection?.(socket);
+            })();
+            // Frames are processed one at a time, in order, with a bounded backlog.
+            const enqueue = createClientFrameQueue(socket, async (raw) => {
+                try {
+                    // Shape-checked, signature-verified and subscription-capped; invalid
+                    // frames are answered here and never reach onMessage.
+                    const message = (await screenClientMessage(raw, socket, options));
+                    if (!message)
+                        return;
                     await options.onMessage?.(message, socket);
                 }
                 catch (error) {
                     logger.error({ error }, 'Error processing message');
-                    /**
-                     * Calls the onError handler if provided
-                     */
-                    options.onError?.(error, socket);
+                    reportError(error);
                 }
+            }, {
+                ready,
+                maxPendingPerClient: options.maxPendingPerClient,
+                handlerTimeoutMs: options.handlerTimeoutMs,
+                onTimeout: reportError,
+                onReadyError: reportError,
             });
-            /**
-             * Handles WebSocket errors
-             *
-             * @param {Error} error - The error that occurred
-             */
-            socket.on('error', (error) => {
-                logger.error({ error, clientId: socket.clientId }, 'Client error');
-                /**
-                 * Calls the onError handler if provided
-                 */
-                options.onError?.(error, socket);
-            });
-            /**
-             * Handles client disconnections
-             */
+            this.queues.add(enqueue);
             socket.on('close', () => {
-                logger.info(`Client disconnected: ${socket.clientId}`);
-                /**
-                 * Calls the onClose handler if provided
-                 */
-                options.onClose?.(socket);
+                enqueue.dispose();
+                this.queues.delete(enqueue);
             });
+            socket.on('message', (data) => enqueue(data.toString()));
         });
     }
     /**
      * Closes the WebSocket server
      */
     stop() {
+        for (const queue of this.queues)
+            queue.dispose();
+        this.queues.clear();
         this.server.close();
     }
 }

@@ -39,6 +39,18 @@ Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
 - `consoleLogger()` and `silentLogger`; `NostrWSClientOptions.onStateChange` and
   `socketFactory`.
 - `check:pkg` script (publint, attw, `npm pack --dry-run`), run on publish.
+- `verifyEvent(event)`: shape check plus id and BIP-340 signature check;
+  resolves `false` instead of throwing. `validateEventShape(event)` is the
+  shape-only check (`validateEvent` in `nips/nip-01` stays as a deprecated alias).
+- Server options `verifyEvents`, `maxSubscriptionsPerClient`, `maxBufferedBytes`,
+  `maxVerificationFailures`, `maxPendingPerClient` and `handlerTimeoutMs`
+  (see Fixed).
+- `RelayConnection` option `maxMessageBytes` (default 512 KiB): larger inbound
+  frames are dropped. `reconnect.stableMs` and `NostrWSClient`
+  `stableConnectionMs` (default 5000, see Fixed).
+- `new NostrWSClient(url)` accepts a single URL string; an empty list throws.
+- `fetchJson(url, { headers, timeoutMs, redirect, maxBytes })`: timeout
+  (default 10 s) and a body cap enforced while streaming.
 
 ### Changed
 - `NostrWSClient` is now a thin wrapper over `RelayConnection`. It keeps
@@ -52,9 +64,48 @@ Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
 ### Fixed
 - Publishes still waiting for an `OK` when the socket drops are re-sent after
   the reconnect instead of timing out.
-- Reconnect backoff resets when the first frame arrives from the relay, not
-  when the socket opens, so a relay that accepts and then drops connections
-  keeps backing off.
+- Reconnect attempts and backoff reset only after a connection stayed open for
+  `reconnect.stableMs` (`stableConnectionMs` in `NostrWSClient`, default 5000).
+  Before, they reset on open or on the first frame, so a relay that accepted,
+  sent a NOTICE and dropped was retried forever even with `maxAttempts` set.
+- `NostrWSClient.disconnect()` during `connect()` closes the socket that is
+  still opening; a late open can no longer bring the client back to connected.
+- A rejecting async event listener no longer causes an unhandled rejection.
+- Both servers (`NostrWSServer` and `createServer`):
+  - a client that stops reading is terminated once its unsent replies pass
+    `maxBufferedBytes` (default 1 MiB) instead of growing server memory;
+  - each client's frames are processed in order, yielding to the event loop
+    between frames, so one flooding client cannot stall the others; a backlog
+    over `maxPendingPerClient` (default 1000), or more than
+    `maxVerificationFailures` (default 20) bad events in 60 s, closes the
+    client with 1008, and a closed client that does not finish the close
+    handshake within 1 s is terminated;
+  - listeners are attached before `onConnection` runs, so a protocol error
+    during a slow `onConnection` no longer crashes the process; frames that
+    arrive early wait for it; a rejection or throw is reported once to `onError`;
+  - `onConnection`, and `onMessage` for one frame, are bounded by
+    `handlerTimeoutMs` (default 30 s): the timeout is reported and the queue
+    moves on;
+  - a throwing `onError` is contained, and a throwing `onClose` is reported to
+    `onError`.
+- `NostrWSServer` accepts `port: 0`.
+- `validateMessage` rejects inherited names such as `toString` and `__proto__`
+  as message types, checks AUTH and COUNT shapes, requires a string
+  subscription id on relay EVENT frames and string tag elements, checks event
+  fields as own properties, and checks exact element counts for NOTICE, EOSE
+  and CLOSE. `RelayConnection` uses it for every inbound frame.
+- NIP-11: `getRelayInformation` GETs the relay URL itself with
+  `Accept: application/nostr+json` and a timeout; it fetched
+  `/.well-known/nostr.json` before.
+- NIP-05: only plain DNS hostnames are accepted (no IP literals, numeric last
+  labels, ports, paths or non-ASCII), names are limited to `[a-z0-9._-]`,
+  redirects are refused, the request has a timeout, and `names` / `relays`
+  are read as own properties.
+- NIP-26: delegations are verified against the conditions string exactly as
+  signed, so conditions in a different order no longer fail.
+- NIP-44: `ENCRYPTED_DM_KIND_44` is marked deprecated (NIP-44 defines no event
+  kind); docs corrected.
+- `ws` peer dependency raised to ^8.23.2 (GHSA-37g9-w4hg-h9qr).
 
 ### Known issues
 - Importing only the relay client from the root entry still bundles the crypto
@@ -79,7 +130,11 @@ Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
   enqueue.
 - `NostrWSOptions.WebSocketImpl` replaced by `socketFactory`.
 - `uuid` removed (server client ids use `crypto.randomUUID()`).
-- Node >= 22.12.
+- **Servers screen inbound frames before `onMessage`.** Non-JSON and malformed
+  frames get a NOTICE; EVENT and AUTH events with a bad id or signature get
+  `OK false`; a REQ over `maxSubscriptionsPerClient` (default 20) gets
+  `CLOSED`. None of these reach `onMessage`. Set `verifyEvents: false` to skip
+  signature checks.
 - Sourcemaps and `examples/` are no longer in the published package.
 
 ## [0.5.0] - 2026-07-17

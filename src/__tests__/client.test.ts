@@ -63,4 +63,71 @@ describe('NostrWSClient (compat wrapper)', () => {
     const client = new NostrWSClient(['wss://a.test']);
     await expect(client.sendMessage(['CLOSE', 'x'] as NostrWSMessage)).rejects.toThrow('Not connected');
   });
+
+  it('accepts a single relay URL string and rejects an empty list', async () => {
+    const f = fakeFactory();
+    const client = new NostrWSClient('wss://solo.test', { socketFactory: f.factory });
+    const p = client.connect();
+    f.last().serverOpen();
+    await p;
+    expect(f.last().url).toBe('wss://solo.test');
+    await client.disconnect();
+    expect(() => new NostrWSClient([])).toThrow('at least one relay URL');
+  });
+
+  it('connect(); disconnect(); connect() ends connected, and disconnect stays down', async () => {
+    const f = fakeFactory();
+    const client = new NostrWSClient('wss://a.test', { socketFactory: f.factory });
+    const first = client.connect().catch(() => {});
+    await client.disconnect();
+    const second = client.connect();
+    f.last().serverOpen();
+    await second;
+    await first;
+    expect(client.getConnectionState()).toBe(ConnectionState.CONNECTED);
+    await client.disconnect();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(client.getConnectionState()).toBe(ConnectionState.DISCONNECTED);
+    expect(f.sockets.every((s) => s.closed || s.readyState === 3)).toBe(true);
+  });
+
+  it('an accept-then-drop relay still reaches FAILED after retryAttempts', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const f = fakeFactory();
+    const client = new NostrWSClient('wss://a.test', { socketFactory: f.factory, retryAttempts: 3 });
+    const p = client.connect();
+    f.last().serverOpen();
+    await p;
+    for (let i = 0; i < 10 && client.getConnectionState() !== ConnectionState.FAILED; i++) {
+      f.last().serverSend(['NOTICE', 'bye']);
+      f.last().serverClose();
+      await vi.advanceTimersByTimeAsync(1);
+      if (f.last().readyState === 0) f.last().serverOpen();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(client.getConnectionState()).toBe(ConnectionState.FAILED);
+    expect(f.sockets).toHaveLength(4);
+  });
+
+  it('restores the reconnect budget after stableConnectionMs of uptime', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const f = fakeFactory();
+    const client = new NostrWSClient('wss://a.test', {
+      socketFactory: f.factory,
+      retryAttempts: 1,
+      stableConnectionMs: 1000
+    });
+    const p = client.connect();
+    f.last().serverOpen();
+    await p;
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(1000);
+      f.last().serverClose();
+      await vi.advanceTimersByTimeAsync(1);
+      f.last().serverOpen();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(client.getConnectionState()).toBe(ConnectionState.CONNECTED);
+    }
+    await client.disconnect();
+  });
 });

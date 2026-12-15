@@ -5,6 +5,7 @@
 import { getLogger } from '../utils/logger.js';
 import { MESSAGE_TYPES } from '../types/messages.js';
 import { validateEvent, verifySignature } from 'nostr-crypto-utils';
+import { validateEventShape } from '../nips/nip-01.js';
 const logger = getLogger('crypto');
 /**
  * Validates a signed message
@@ -61,6 +62,23 @@ export async function validateSignature(message, logger) {
     }
     catch (error) {
         logger?.error('Error validating signature:', error);
+        return false;
+    }
+}
+/**
+ * Verify an event's shape, id and BIP-340 signature. Resolves `false` for
+ * anything that is not a correctly signed NIP-01 event. Never throws, never logs.
+ *
+ * @param event - Candidate event (any value)
+ * @returns Promise resolving to true only for a correctly signed event
+ */
+export async function verifyEvent(event) {
+    if (!validateEventShape(event).valid)
+        return false;
+    try {
+        return (await verifySignature(event)) === true;
+    }
+    catch {
         return false;
     }
 }

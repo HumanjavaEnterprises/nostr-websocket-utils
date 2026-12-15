@@ -6,9 +6,11 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.validateSignedMessage = validateSignedMessage;
 exports.validateSignature = validateSignature;
+exports.verifyEvent = verifyEvent;
 const logger_js_1 = require("../utils/logger.js");
 const messages_js_1 = require("../types/messages.js");
 const nostr_crypto_utils_1 = require("nostr-crypto-utils");
+const nip_01_js_1 = require("../nips/nip-01.js");
 const logger = (0, logger_js_1.getLogger)('crypto');
 /**
  * Validates a signed message
@@ -65,6 +67,23 @@ async function validateSignature(message, logger) {
     }
     catch (error) {
         logger?.error('Error validating signature:', error);
+        return false;
+    }
+}
+/**
+ * Verify an event's shape, id and BIP-340 signature. Resolves `false` for
+ * anything that is not a correctly signed NIP-01 event. Never throws, never logs.
+ *
+ * @param event - Candidate event (any value)
+ * @returns Promise resolving to true only for a correctly signed event
+ */
+async function verifyEvent(event) {
+    if (!(0, nip_01_js_1.validateEventShape)(event).valid)
+        return false;
+    try {
+        return (await (0, nostr_crypto_utils_1.verifySignature)(event)) === true;
+    }
+    catch {
         return false;
     }
 }

@@ -85,7 +85,9 @@ async function createDelegation(delegatorPrivkey, delegateePubkey, conditions) {
  */
 async function verifyDelegation(delegatorPubkey, delegateePubkey, token, conditions) {
     try {
-        const conditionsString = serializeConditions(conditions);
+        // A string is the conditions query exactly as signed (e.g. the delegation
+        // tag's 3rd element); it must be hashed verbatim, never re-serialized.
+        const conditionsString = typeof conditions === 'string' ? conditions : serializeConditions(conditions);
         const digest = delegationDigest(delegateePubkey, conditionsString);
         return secp256k1_js_1.schnorr.verify((0, utils_js_1.hexToBytes)(token), digest, (0, utils_js_1.hexToBytes)(delegatorPubkey));
     }
@@ -117,7 +119,7 @@ function extractDelegation(event) {
             return null;
         }
         const [, pubkey, conditionsString, token] = delegationTag;
-        return { pubkey, conditions: parseConditions(conditionsString), token };
+        return { pubkey, conditions: parseConditions(conditionsString), token, conditionsString };
     }
     catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -151,7 +153,10 @@ async function validateDelegatedEvent(event) {
             return false;
         }
         // Verify delegation token — delegator signs, delegatee is this event's author.
-        return await verifyDelegation(delegation.pubkey, event.pubkey, delegation.token, delegation.conditions);
+        // Verify against the tag's original conditions string: re-serializing the
+        // parsed conditions would reject validly signed tokens whose conditions are
+        // written in a different order.
+        return await verifyDelegation(delegation.pubkey, event.pubkey, delegation.token, delegation.conditionsString ?? delegation.conditions);
     }
     catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';

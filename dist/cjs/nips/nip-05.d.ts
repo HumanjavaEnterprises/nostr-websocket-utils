@@ -15,12 +15,18 @@ export interface NIP05VerificationResult {
 }
 /**
  * Verifies a NIP-05 identifier
+ * Fetches `https://<domain>/.well-known/nostr.json?name=<name>` with a timeout,
+ * refusing redirects (NIP-05: fetchers MUST ignore redirects). The domain must
+ * be a plain DNS hostname (no path, query, port, credentials or IP literal).
  * @param identifier - Internet identifier (user@domain.com)
- * @param pubkey - Public key to verify
+ * @param pubkey - Public key to verify (hex)
  * @param logger - Logger instance
+ * @param options - `timeoutMs` (default 10000)
  * @returns {Promise<NIP05VerificationResult>} Verification result
  */
-export declare function verifyNIP05Identifier(identifier: string, pubkey: string, logger: Logger): Promise<NIP05VerificationResult>;
+export declare function verifyNIP05Identifier(identifier: string, pubkey: string, logger: Logger, options?: {
+    timeoutMs?: number;
+}): Promise<NIP05VerificationResult>;
 /**
  * Creates metadata event with NIP-05 identifier
  * @param identifier - Internet identifier

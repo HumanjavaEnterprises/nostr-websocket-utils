@@ -5,6 +5,7 @@
  * @see https://github.com/nostr-protocol/nips/blob/master/11.md
  */
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.relayInfoUrl = relayInfoUrl;
 exports.getRelayInformation = getRelayInformation;
 exports.checkRelayRequirements = checkRelayRequirements;
 exports.validateRelayCapabilities = validateRelayCapabilities;
@@ -13,19 +14,41 @@ const logger_js_1 = require("../utils/logger.js");
 const http_js_1 = require("../utils/http.js");
 const logger = (0, logger_js_1.getLogger)('NIP-11');
 /**
- * Fetches relay information document
+ * Convert a relay's ws(s):// URL to the http(s):// URL its NIP-11 document is served from.
+ * @throws if the URL is not ws://, wss://, http:// or https://
+ */
+function relayInfoUrl(url) {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'wss:')
+        parsed.protocol = 'https:';
+    else if (parsed.protocol === 'ws:')
+        parsed.protocol = 'http:';
+    else if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        throw new Error(`Unsupported relay URL scheme: ${parsed.protocol}`);
+    }
+    return parsed.toString();
+}
+/**
+ * Fetches a relay's NIP-11 information document: an HTTP GET on the relay's
+ * own URL (ws->http, wss->https) with `Accept: application/nostr+json`.
  * @param url - Relay URL (ws:// or wss://)
+ * @param options - `timeoutMs` (default 10000)
  * @returns {Promise<RelayInformation>} Relay information
  */
-async function getRelayInformation(url) {
+async function getRelayInformation(url, options = {}) {
     try {
-        const relayUrl = url.replace('ws://', 'http://').replace('wss://', 'https://');
-        const response = await (0, http_js_1.fetchJson)(`${relayUrl}/.well-known/nostr.json`);
-        return response;
+        const info = await (0, http_js_1.fetchJson)(relayInfoUrl(url), {
+            headers: { Accept: 'application/nostr+json' },
+            timeoutMs: options.timeoutMs,
+        });
+        if (typeof info !== 'object' || info === null || Array.isArray(info)) {
+            throw new Error('Relay information document is not a JSON object');
+        }
+        return info;
     }
     catch (error) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        logger.error(`Failed to fetch relay information: ${errorMessage}`);
+        logger.debug(`Failed to fetch relay information: ${errorMessage}`);
         throw new Error(`Failed to fetch relay information: ${errorMessage}`);
     }
 }

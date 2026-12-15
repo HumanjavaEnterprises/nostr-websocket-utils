@@ -83,6 +83,12 @@ export interface ReconnectOptions {
     maxMs?: number;
     /** Attempts before giving up (state `failed`). Default Infinity. */
     maxAttempts?: number;
+    /**
+     * A socket must stay open this many ms before the attempt count and backoff
+     * reset. Default 5000. Inbound frames do not count, so a relay that accepts,
+     * sends a NOTICE and drops still reaches `maxAttempts`.
+     */
+    stableMs?: number;
 }
 /** Raised when a queued publish is evicted because the send queue is full. */
 export declare class QueueOverflowError extends Error {

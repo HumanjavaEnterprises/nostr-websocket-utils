@@ -15,17 +15,39 @@ exports.createEventMessage = createEventMessage;
 exports.createReqMessage = createReqMessage;
 exports.createCloseMessage = createCloseMessage;
 exports.createNoticeMessage = createNoticeMessage;
+exports.validateEventShape = validateEventShape;
 exports.validateEvent = validateEvent;
 const logger_js_1 = require("../utils/logger.js");
 const messages_js_1 = require("../types/messages.js");
 const logger = (0, logger_js_1.getLogger)('NIP-01');
 const HEX_64 = /^[0-9a-f]{64}$/;
 const HEX_128 = /^[0-9a-f]{128}$/;
+/** Real NIP wire message types (internal PING/PONG/error are not wire types). */
+const WIRE_TYPES = new Set([
+    messages_js_1.MESSAGE_TYPES.EVENT,
+    messages_js_1.MESSAGE_TYPES.REQ,
+    messages_js_1.MESSAGE_TYPES.CLOSE,
+    messages_js_1.MESSAGE_TYPES.CLOSED,
+    messages_js_1.MESSAGE_TYPES.NOTICE,
+    messages_js_1.MESSAGE_TYPES.EOSE,
+    messages_js_1.MESSAGE_TYPES.OK,
+    messages_js_1.MESSAGE_TYPES.AUTH,
+    messages_js_1.MESSAGE_TYPES.COUNT,
+]);
+/** True for a non-null, non-array plain object. */
+function isPlainObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+function isNonEmptyString(value) {
+    return typeof value === 'string' && value.length > 0;
+}
 /**
- * Validates a message according to NIP-01 wire specifications.
- * Accepts both client->relay messages (EVENT / REQ / CLOSE) and
- * relay->client control messages (NOTICE / EOSE / OK / CLOSED) whose
- * second element is a string or boolean rather than an object.
+ * Validates the SHAPE of a message according to NIP-01 wire specifications
+ * (it never verifies signatures; see `verifyEvent`).
+ * Accepts both client->relay messages (EVENT / REQ / CLOSE / AUTH / COUNT) and
+ * relay->client messages (EVENT / NOTICE / EOSE / OK / CLOSED / AUTH / COUNT).
+ * Unknown types, including inherited property names such as `toString` or
+ * `__proto__`, are rejected.
  */
 function validateMessage(message) {
     if (!message || !Array.isArray(message)) {
@@ -33,39 +55,55 @@ function validateMessage(message) {
         return false;
     }
     const type = message[0];
-    if (!type || !(type in messages_js_1.MESSAGE_TYPES)) {
-        logger.debug(`Invalid message type: ${type}`);
+    if (typeof type !== 'string' || !WIRE_TYPES.has(type)) {
+        logger.debug('Invalid message type');
         return false;
     }
     switch (type) {
         case messages_js_1.MESSAGE_TYPES.EVENT:
             // ["EVENT", <event>] (client->relay) or ["EVENT", <subId>, <event>] (relay->client)
             if (message.length === 3) {
-                return validateEvent(message[2]).valid;
+                return isNonEmptyString(message[1]) && validateEventShape(message[2]).valid;
             }
-            return validateEvent(message[1]).valid;
+            return message.length === 2 && validateEventShape(message[1]).valid;
         case messages_js_1.MESSAGE_TYPES.REQ:
             return validateReqMessage(message);
         case messages_js_1.MESSAGE_TYPES.CLOSE:
-            return validateCloseMessage(message);
+            return message.length === 2 && validateCloseMessage(message);
         case messages_js_1.MESSAGE_TYPES.NOTICE:
             // ["NOTICE", <message>]
-            return typeof message[1] === 'string';
+            return message.length === 2 && typeof message[1] === 'string';
         case messages_js_1.MESSAGE_TYPES.EOSE:
             // ["EOSE", <subId>]
-            return typeof message[1] === 'string';
+            return message.length === 2 && isNonEmptyString(message[1]);
         case messages_js_1.MESSAGE_TYPES.OK:
             // ["OK", <eventId>, <boolean>, <message>]
-            return (typeof message[1] === 'string' &&
+            return (message.length <= 4 &&
+                typeof message[1] === 'string' &&
                 typeof message[2] === 'boolean' &&
                 (message[3] === undefined || typeof message[3] === 'string'));
         case messages_js_1.MESSAGE_TYPES.CLOSED:
             // ["CLOSED", <subId>, <message>]
-            return (typeof message[1] === 'string' &&
+            return (message.length <= 3 &&
+                isNonEmptyString(message[1]) &&
                 (message[2] === undefined || typeof message[2] === 'string'));
+        case messages_js_1.MESSAGE_TYPES.AUTH:
+            // NIP-42: ["AUTH", <challenge string>] (relay->client) or
+            //         ["AUTH", <signed kind-22242 event>] (client->relay)
+            if (message.length !== 2)
+                return false;
+            if (typeof message[1] === 'string')
+                return true;
+            return validateEventShape(message[1]).valid && message[1].kind === 22242;
+        case messages_js_1.MESSAGE_TYPES.COUNT: {
+            // NIP-45: ["COUNT", <subId>, <filter>...] (client->relay) or
+            //         ["COUNT", <subId>, {"count": <int>, "approximate"?: <bool>}] (relay->client)
+            if (!isNonEmptyString(message[1]) || message.length < 3)
+                return false;
+            return message.slice(2).every(isPlainObject);
+        }
         default:
-            // AUTH / COUNT / internal PING/PONG/ERROR — accept as-is.
-            return true;
+            return false;
     }
 }
 /**
@@ -92,14 +130,22 @@ function createCloseMessage(subscriptionId) {
 function createNoticeMessage(message) {
     return [messages_js_1.MESSAGE_TYPES.NOTICE, message];
 }
+const EVENT_FIELDS = ['id', 'pubkey', 'created_at', 'kind', 'tags', 'content', 'sig'];
 /**
- * Validates a Nostr event according to NIP-01.
- * Uses strict type checks (never truthiness) so valid kind:0, empty-content,
- * and created_at:0 events pass, and enforces hex format on id/pubkey/sig.
+ * Validates the SHAPE of a Nostr event according to NIP-01. It does NOT verify
+ * the id hash or the signature; use `verifyEvent` for that.
+ * Uses own-property checks and strict type checks (never truthiness) so valid
+ * kind:0, empty-content and created_at:0 events pass, enforces lowercase hex
+ * on id/pubkey/sig, and requires every tag element to be a string.
  */
-function validateEvent(event) {
-    if (typeof event !== 'object' || !event) {
+function validateEventShape(event) {
+    if (!isPlainObject(event)) {
         return { valid: false, error: 'Event must be an object' };
+    }
+    for (const field of EVENT_FIELDS) {
+        if (!Object.prototype.hasOwnProperty.call(event, field)) {
+            return { valid: false, error: `Event is missing own property "${field}"` };
+        }
     }
     const typedEvent = event;
     if (typeof typedEvent.id !== 'string' || !HEX_64.test(typedEvent.id)) {
@@ -115,8 +161,9 @@ function validateEvent(event) {
     }
     if (typeof typedEvent.kind !== 'number' ||
         !Number.isInteger(typedEvent.kind) ||
-        typedEvent.kind < 0) {
-        return { valid: false, error: 'Event must have a non-negative integer kind' };
+        typedEvent.kind < 0 ||
+        typedEvent.kind > 65535) {
+        return { valid: false, error: 'Event kind must be an integer between 0 and 65535' };
     }
     if (!Array.isArray(typedEvent.tags)) {
         return { valid: false, error: 'Event must have an array of tags' };
@@ -127,16 +174,25 @@ function validateEvent(event) {
     if (typeof typedEvent.sig !== 'string' || !HEX_128.test(typedEvent.sig)) {
         return { valid: false, error: 'Event sig must be 128-char lowercase hex' };
     }
-    // Validate tag structure
+    // Validate tag structure: non-empty arrays of strings.
     for (const tag of typedEvent.tags) {
         if (!Array.isArray(tag) || tag.length === 0) {
             return { valid: false, error: 'Each tag must be a non-empty array' };
         }
-        if (typeof tag[0] !== 'string') {
-            return { valid: false, error: 'Tag identifier must be a string' };
+        for (const element of tag) {
+            if (typeof element !== 'string') {
+                return { valid: false, error: 'Every tag element must be a string' };
+            }
         }
     }
     return { valid: true };
+}
+/**
+ * @deprecated Shape-only check; the name suggested full validation. Use
+ * `validateEventShape` (same behaviour) or `verifyEvent` (shape + id + sig).
+ */
+function validateEvent(event) {
+    return validateEventShape(event);
 }
 // Private helper functions
 /**
@@ -154,7 +210,7 @@ function validateReqMessage(message) {
         return false;
     }
     for (const filter of filters) {
-        if (typeof filter !== 'object' || filter === null || Array.isArray(filter)) {
+        if (!isPlainObject(filter)) {
             logger.debug('Invalid filter format');
             return false;
         }

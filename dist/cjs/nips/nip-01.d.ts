@@ -14,10 +14,12 @@ interface NostrEventValidationResult {
     error?: string;
 }
 /**
- * Validates a message according to NIP-01 wire specifications.
- * Accepts both client->relay messages (EVENT / REQ / CLOSE) and
- * relay->client control messages (NOTICE / EOSE / OK / CLOSED) whose
- * second element is a string or boolean rather than an object.
+ * Validates the SHAPE of a message according to NIP-01 wire specifications
+ * (it never verifies signatures; see `verifyEvent`).
+ * Accepts both client->relay messages (EVENT / REQ / CLOSE / AUTH / COUNT) and
+ * relay->client messages (EVENT / NOTICE / EOSE / OK / CLOSED / AUTH / COUNT).
+ * Unknown types, including inherited property names such as `toString` or
+ * `__proto__`, are rejected.
  */
 export declare function validateMessage(message: NostrWSMessage): boolean;
 /**
@@ -37,9 +39,16 @@ export declare function createCloseMessage(subscriptionId: string): NostrWSMessa
  */
 export declare function createNoticeMessage(message: string): NostrWSMessage;
 /**
- * Validates a Nostr event according to NIP-01.
- * Uses strict type checks (never truthiness) so valid kind:0, empty-content,
- * and created_at:0 events pass, and enforces hex format on id/pubkey/sig.
+ * Validates the SHAPE of a Nostr event according to NIP-01. It does NOT verify
+ * the id hash or the signature; use `verifyEvent` for that.
+ * Uses own-property checks and strict type checks (never truthiness) so valid
+ * kind:0, empty-content and created_at:0 events pass, enforces lowercase hex
+ * on id/pubkey/sig, and requires every tag element to be a string.
  */
-export declare function validateEvent(event: NostrEvent): NostrEventValidationResult;
+export declare function validateEventShape(event: unknown): NostrEventValidationResult;
+/**
+ * @deprecated Shape-only check; the name suggested full validation. Use
+ * `validateEventShape` (same behaviour) or `verifyEvent` (shape + id + sig).
+ */
+export declare function validateEvent(event: NostrEvent | unknown): NostrEventValidationResult;
 export {};

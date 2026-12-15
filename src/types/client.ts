@@ -24,6 +24,12 @@ export interface NostrWSClientOptions {
   retryAttempts?: number;
   /** First backoff ceiling in ms. Default 1000. */
   retryDelay?: number;
+  /**
+   * A connection must stay up this many ms before the reconnect budget and
+   * backoff reset. Default 5000, so a relay that accepts and then drops is not
+   * retried forever.
+   */
+  stableConnectionMs?: number;
   /** Maximum messages held while disconnected. Default 100. */
   queueSize?: number;
   /** @deprecated No effect since 0.6.0; queued messages are sent once on reconnect. */

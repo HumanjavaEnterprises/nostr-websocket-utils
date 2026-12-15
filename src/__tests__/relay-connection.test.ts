@@ -281,4 +281,95 @@ describe('RelayConnection', () => {
     await expect(p).rejects.toBeInstanceOf(ConnectionClosedError);
     await expect(conn.publish(EVENT)).rejects.toBeInstanceOf(ConnectionClosedError);
   });
+
+  it('drops inbound frames over maxMessageBytes (UTF-8 bytes)', () => {
+    const { conn, f } = setup({ maxMessageBytes: 200 });
+    const notices: string[] = [];
+    conn.on('notice', (n) => notices.push(n));
+    conn.connect();
+    f.last().serverOpen();
+    f.last().serverSend(['NOTICE', 'x'.repeat(300)]);
+    f.last().serverSend(['NOTICE', '\u00e9'.repeat(100)]); // 100 chars, 200 bytes + framing
+    f.last().serverSend(['NOTICE', 'ok']);
+    expect(notices).toEqual(['ok']);
+    conn.close();
+  });
+
+  it('accepts OK without a message and CLOSED without a reason', () => {
+    const { conn, f } = setup();
+    const onClosed = vi.fn();
+    const sub = conn.subscribe([{ kinds: [1] }], { onClosed });
+    f.last().serverOpen();
+    const p = conn.publish(EVENT);
+    f.last().serverSend(['OK', EVENT.id, true]);
+    f.last().serverSend(['CLOSED', sub.id]);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    conn.close();
+    return expect(p).resolves.toMatchObject({ accepted: true });
+  });
+
+  it('NOTICE-then-drop still reaches failed after maxAttempts', () => {
+    const { conn, f } = setup({ reconnect: { maxAttempts: 3, initialMs: 10, maxMs: 10 } });
+    conn.connect().catch(() => {});
+    for (let i = 0; i < 10 && conn.state !== 'failed'; i++) {
+      f.last().serverOpen();
+      f.last().serverSend(['NOTICE', 'hello']);
+      f.last().serverClose();
+      vi.advanceTimersByTime(20);
+    }
+    expect(conn.state).toBe('failed');
+    expect(f.sockets).toHaveLength(4);
+  });
+
+  it('restores the reconnect budget after reconnect.stableMs of uptime', () => {
+    const { conn, f } = setup({ reconnect: { maxAttempts: 1, initialMs: 10, maxMs: 10, stableMs: 1000 } });
+    conn.connect().catch(() => {});
+    for (let i = 0; i < 5; i++) {
+      f.last().serverOpen();
+      vi.advanceTimersByTime(1000);
+      f.last().serverClose();
+      vi.advanceTimersByTime(20);
+      expect(conn.state).not.toBe('failed');
+    }
+    expect(f.sockets).toHaveLength(6);
+    conn.close();
+  });
+
+  it('a socket that opens after the connect timeout never becomes live', () => {
+    const { conn, f } = setup({ connectTimeoutMs: 100, reconnect: false });
+    conn.connect().catch(() => {});
+    const late = f.last();
+    vi.advanceTimersByTime(101);
+    expect(conn.state).toBe('failed');
+    late.serverOpen();
+    late.serverSend(['NOTICE', 'late']);
+    expect(conn.state).toBe('failed');
+  });
+
+  it('a throwing or rejecting listener does not break the connection', async () => {
+    const { conn, f } = setup();
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      conn.on('notice', () => {
+        throw new Error('sync');
+      });
+      conn.on('notice', (async () => {
+        throw new Error('async');
+      }) as unknown as (m: string) => void);
+      const seen = vi.fn();
+      conn.on('notice', seen);
+      conn.connect();
+      f.last().serverOpen();
+      f.last().serverSend(['NOTICE', 'n']);
+      expect(seen).toHaveBeenCalledWith('n');
+      expect(conn.state).toBe('open');
+      vi.useRealTimers();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+      conn.close();
+    }
+  });
 });

@@ -31,6 +31,8 @@ interface Delegation {
     pubkey: string;
     conditions: DelegationConditions;
     token: string;
+    /** The conditions query string exactly as it appeared in the tag (when extracted from an event). */
+    conditionsString?: string;
 }
 /**
  * Serialize delegation conditions into the NIP-26 query string grammar,
@@ -49,7 +51,7 @@ export declare function createDelegation(delegatorPrivkey: string, delegateePubk
 /**
  * Verify a delegation token against the delegator's public key.
  */
-export declare function verifyDelegation(delegatorPubkey: string, delegateePubkey: string, token: string, conditions: DelegationConditions): Promise<boolean>;
+export declare function verifyDelegation(delegatorPubkey: string, delegateePubkey: string, token: string, conditions: DelegationConditions | string): Promise<boolean>;
 /**
  * Add a delegation tag to an event.
  * The tag carries the NIP-26 conditions string verbatim.

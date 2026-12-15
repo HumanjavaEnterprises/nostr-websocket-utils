@@ -7,6 +7,8 @@ export declare class NostrWSServer {
      * The underlying WebSocket server instance
      */
     private server;
+    /** Live per-client frame queues, disposed on close and on stop(). */
+    private queues;
     /**
      * Creates a new Nostr WebSocket server instance
      *

@@ -27,6 +27,8 @@ export interface RelayConnectionOptions {
     publishTimeoutMs?: number;
     /** Maximum frames held while disconnected. Default 100. */
     maxQueue?: number;
+    /** Drop inbound frames larger than this many bytes (UTF-8). Default 524288 (512 KiB). */
+    maxMessageBytes?: number;
 }
 export type RelayConnectionEvents = {
     state: (state: RelayState, prev: RelayState) => void;
@@ -58,6 +60,9 @@ export declare class RelayConnection extends Emitter<RelayConnectionEvents> {
     private readonly stallTimeoutMs;
     private readonly publishTimeoutMs;
     private readonly maxQueue;
+    private readonly maxMessageBytes;
+    /** When the current socket opened (ms epoch), or 0. */
+    private openedAt;
     constructor(url: string, options?: RelayConnectionOptions);
     /** Current connection state. */
     get state(): RelayState;

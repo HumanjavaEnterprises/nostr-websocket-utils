@@ -171,7 +171,44 @@ export interface NostrWSServerOptions {
    * Rate limiting configuration
    */
   rateLimits?: RateLimitConfig;
-  
+
+  /**
+   * Verify the id and signature of inbound EVENT / AUTH events before
+   * `onMessage` (default `true`). Failures are answered with `OK false`.
+   */
+  verifyEvents?: boolean;
+
+  /**
+   * Maximum open subscriptions per client (default 20). A REQ over the cap is
+   * answered with `CLOSED` and not passed to `onMessage`.
+   */
+  maxSubscriptionsPerClient?: number;
+
+  /**
+   * Terminate a client whose unsent replies exceed this many bytes, i.e. one
+   * that stopped reading (default 1048576 = 1 MiB).
+   */
+  maxBufferedBytes?: number;
+
+  /**
+   * Close a client with 1008 after this many failed EVENT / AUTH verifications
+   * within 60 s (default 20).
+   */
+  maxVerificationFailures?: number;
+
+  /**
+   * Maximum frames waiting to be processed for one client (default 1000).
+   * Overflow closes the client with 1008.
+   */
+  maxPendingPerClient?: number;
+
+  /**
+   * If `onConnection`, or `onMessage` for one frame, takes longer than this
+   * many ms, it is reported to `onError` and the client's queue moves on
+   * (default 30000).
+   */
+  handlerTimeoutMs?: number;
+
   /**
    * Logger instance
    */
@@ -180,7 +217,7 @@ export interface NostrWSServerOptions {
   /**
    * Message handler callback
    */
-  onMessage?: (message: NostrWSMessage, socket: NostrWSServerSocket) => void;
+  onMessage?: (message: NostrWSMessage, socket: NostrWSServerSocket) => void | Promise<void>;
   
   /**
    * Error handler callback
@@ -195,7 +232,7 @@ export interface NostrWSServerOptions {
   /**
    * Connection handler
    */
-  onConnection?: (socket: NostrWSServerSocket) => Promise<void>;
+  onConnection?: (socket: NostrWSServerSocket) => void | Promise<void>;
 }
 
 /**

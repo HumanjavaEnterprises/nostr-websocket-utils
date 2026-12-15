@@ -13,6 +13,9 @@ import {
   validateEvent
 } from '../nips/nip-01.js';
 import { createOkMessage } from '../nips/nip-20.js';
+import { validateEventShape } from '../nips/nip-01.js';
+import { verifyEvent } from '../crypto/handlers.js';
+import { signEvent, randomKey } from './helpers/relay-stub.js';
 import type { NostrEvent, NostrWSMessage } from '../types/messages.js';
 import vectors from './fixtures/nostr-vectors.json' with { type: 'json' };
 
@@ -119,5 +122,58 @@ describe('NIP-01 validateEvent (strict type checks)', () => {
 
   it('rejects a non-integer created_at', () => {
     expect(validateEvent({ ...validEvent, created_at: 1.5 }).valid).toBe(false);
+  });
+});
+
+const m = (x: unknown) => x as NostrWSMessage;
+
+describe('validateMessage rejects junk (review 2026-11)', () => {
+  it('rejects inherited property names as message types', () => {
+    expect(validateMessage(m(['toString']))).toBe(false);
+    expect(validateMessage(m(['__proto__']))).toBe(false);
+    expect(validateMessage(m(['constructor', 1]))).toBe(false);
+    expect(validateMessage(m(['hasOwnProperty', 'x']))).toBe(false);
+  });
+
+  it('checks AUTH shape (NIP-42)', () => {
+    expect(validateMessage(m(['AUTH', { x: 1 }]))).toBe(false);
+    expect(validateMessage(m(['AUTH', 'challenge']))).toBe(true);
+    const authEvent = signEvent(randomKey(), { kind: 22242, tags: [['challenge', 'c']] });
+    expect(validateMessage(m(['AUTH', authEvent]))).toBe(true);
+    expect(validateMessage(m(['AUTH', { ...authEvent, kind: 1 }]))).toBe(false);
+  });
+
+  it('checks COUNT shape (NIP-45)', () => {
+    expect(validateMessage(m(['COUNT', 's', { kinds: [1] }]))).toBe(true);
+    expect(validateMessage(m(['COUNT', 's']))).toBe(false);
+    expect(validateMessage(m(['COUNT', 1, {}]))).toBe(false);
+  });
+
+  it('rejects a relay EVENT frame with a non-string subscription id', () => {
+    const e = signEvent(randomKey());
+    expect(validateMessage(m(['EVENT', 's', e]))).toBe(true);
+    expect(validateMessage(m(['EVENT', 7, e]))).toBe(false);
+  });
+
+  it('requires every tag element to be a string', () => {
+    const e = signEvent(randomKey(), { tags: [['p', 'ab']] });
+    expect(validateEventShape(e).valid).toBe(true);
+    expect(validateEventShape({ ...e, tags: [['p', 5]] }).valid).toBe(false);
+    expect(validateEventShape({ ...e, tags: [['p', null]] }).valid).toBe(false);
+  });
+
+  it('uses own-property checks for event fields', () => {
+    const e = signEvent(randomKey());
+    const inherited = Object.create(e);
+    expect(validateEventShape(inherited).valid).toBe(false);
+  });
+
+  it('validateEventShape is shape-only; verifyEvent checks id + sig', async () => {
+    const e = signEvent(randomKey());
+    const forged = { ...e, content: 'tampered' };
+    expect(validateEventShape(forged).valid).toBe(true);
+    expect(await verifyEvent(e)).toBe(true);
+    expect(await verifyEvent(forged)).toBe(false);
+    expect(await verifyEvent({ ...e, sig: e.sig.toUpperCase() })).toBe(false);
   });
 });

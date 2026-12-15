@@ -9,10 +9,11 @@
  */
 import { nip44, hexToBytes, getPublicKeySync } from 'nostr-crypto-utils';
 /**
- * Kind value for NIP-44 encrypted direct messages (gift-wrapped DMs use kind 14,
- * but for parity with NIP-04 kind 4 usage, callers may choose their own kind).
- * NIP-44 itself is a payload format, not a kind — the kind depends on the use case.
- * We default to kind 44 as a convenience constant; callers should override as needed.
+ * @deprecated Kind 44 is NOT a direct-message kind in any NIP. NIP-44 is a
+ * payload format, not a kind. Private DMs are NIP-17: a kind 14 chat message
+ * sealed (kind 13) and gift-wrapped (kind 1059); use nostr-crypto-utils' `nip17`
+ * for that. Kept only so existing imports keep compiling; pass an explicit
+ * `kind` to `createEncryptedDM44`.
  */
 export const ENCRYPTED_DM_KIND_44 = 44;
 /**
@@ -54,7 +55,7 @@ export function decryptNip44(payload, recipientPrivkeyHex, senderPubkeyHex) {
  * @param recipientPubkey - Recipient's public key (hex)
  * @param senderPrivkey - Sender's private key (hex)
  * @param tags - Additional tags for the event
- * @param kind - Event kind (defaults to ENCRYPTED_DM_KIND_44)
+ * @param kind - Event kind. Defaults to 44 for backward compatibility, which is not a standard DM kind; pass the kind your protocol needs.
  * @returns Encrypted message event as NostrWSMessage
  */
 export function createEncryptedDM44(content, recipientPubkey, senderPrivkey, tags = [], kind = ENCRYPTED_DM_KIND_44) {

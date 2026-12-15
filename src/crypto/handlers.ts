@@ -8,6 +8,7 @@ import type { NostrWSMessage } from '../types/messages.js';
 import { MESSAGE_TYPES } from '../types/messages.js';
 import type { NostrEvent, SignedNostrEvent } from '../types/events.js';
 import { validateEvent, verifySignature } from 'nostr-crypto-utils';
+import { validateEventShape } from '../nips/nip-01.js';
 
 const logger = getLogger('crypto');
 
@@ -77,6 +78,22 @@ export async function validateSignature(
     return await verifySignature(event as SignedNostrEvent);
   } catch (error) {
     logger?.error('Error validating signature:', error);
+    return false;
+  }
+}
+
+/**
+ * Verify an event's shape, id and BIP-340 signature. Resolves `false` for
+ * anything that is not a correctly signed NIP-01 event. Never throws, never logs.
+ *
+ * @param event - Candidate event (any value)
+ * @returns Promise resolving to true only for a correctly signed event
+ */
+export async function verifyEvent(event: unknown): Promise<boolean> {
+  if (!validateEventShape(event).valid) return false;
+  try {
+    return (await verifySignature(event as SignedNostrEvent)) === true;
+  } catch {
     return false;
   }
 }

@@ -24,7 +24,11 @@ export class Emitter<E extends EventMap> {
     if (!set) return;
     for (const fn of [...set]) {
       try {
-        fn(...args);
+        // An async listener's rejection must not become an unhandled rejection.
+        const result: unknown = fn(...args);
+        if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+          (result as PromiseLike<unknown>).then(undefined, () => {});
+        }
       } catch {
         // A throwing listener must not break the connection loop.
       }

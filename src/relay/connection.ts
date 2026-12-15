@@ -28,6 +28,7 @@ import type { Logger } from '../types/logger.js';
 import { silentLogger } from '../utils/logger.js';
 
 const OPEN = 1;
+const utf8 = new TextEncoder();
 
 type Timer = ReturnType<typeof setTimeout>;
 
@@ -49,6 +50,8 @@ export interface RelayConnectionOptions {
   publishTimeoutMs?: number;
   /** Maximum frames held while disconnected. Default 100. */
   maxQueue?: number;
+  /** Drop inbound frames larger than this many bytes (UTF-8). Default 524288 (512 KiB). */
+  maxMessageBytes?: number;
 }
 
 export type RelayConnectionEvents = {
@@ -122,6 +125,9 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
   private readonly stallTimeoutMs: number;
   private readonly publishTimeoutMs: number;
   private readonly maxQueue: number;
+  private readonly maxMessageBytes: number;
+  /** When the current socket opened (ms epoch), or 0. */
+  private openedAt = 0;
 
   constructor(url: string, options: RelayConnectionOptions = {}) {
     super();
@@ -134,12 +140,14 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
         : {
             initialMs: options.reconnect?.initialMs ?? 500,
             maxMs: options.reconnect?.maxMs ?? 30_000,
-            maxAttempts: options.reconnect?.maxAttempts ?? Infinity
+            maxAttempts: options.reconnect?.maxAttempts ?? Infinity,
+            stableMs: options.reconnect?.stableMs ?? 5000
           };
     this.connectTimeoutMs = options.connectTimeoutMs ?? 10_000;
     this.stallTimeoutMs = options.stallTimeoutMs ?? 60_000;
     this.publishTimeoutMs = options.publishTimeoutMs ?? 10_000;
     this.maxQueue = Math.max(1, options.maxQueue ?? 100);
+    this.maxMessageBytes = options.maxMessageBytes ?? 512 * 1024;
   }
 
   /** Current connection state. */
@@ -282,6 +290,7 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
   private openSocket(): void {
     this.clearTimers();
     this.dropSocket();
+    this.openedAt = 0;
     this.setState(this.attempts > 0 ? 'reconnecting' : 'connecting');
 
     let ws: SocketLike;
@@ -305,6 +314,7 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.clearConnectTimer();
+      this.openedAt = Date.now();
       this.setState('open');
       for (const [id, sub] of this.subs) {
         this.rawSend(JSON.stringify(['REQ', id, ...sub.filters]));
@@ -322,8 +332,6 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
     };
     ws.onmessage = (ev) => {
       if (this.ws !== ws) return;
-      // Reset backoff only once the relay talks, so open-then-drop still backs off.
-      this.attempts = 0;
       this.armWatchdog();
       this.handleFrame(ev.data);
     };
@@ -346,6 +354,10 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
     if (this._state === 'paused' || this._state === 'closed') return;
 
     const r = this.reconnectOpts;
+    // Restore the budget only after the socket stayed up for stableMs, so a
+    // relay that accepts (maybe sends a NOTICE) and then drops still runs out.
+    if (r && this.openedAt && Date.now() - this.openedAt >= r.stableMs) this.attempts = 0;
+    this.openedAt = 0;
     if (!r || this.attempts >= r.maxAttempts) {
       this.queue.length = 0;
       this.rejectAllPending(new ConnectionClosedError('Relay connection failed'));
@@ -365,6 +377,11 @@ export class RelayConnection extends Emitter<RelayConnectionEvents> {
 
   private handleFrame(data: unknown): void {
     const raw = typeof data === 'string' ? data : String(data);
+    // A UTF-8 byte is at least one UTF-16 unit, so only measure when it could matter.
+    if (raw.length > this.maxMessageBytes || (raw.length * 3 > this.maxMessageBytes && utf8.encode(raw).length > this.maxMessageBytes)) {
+      this.log.warn({ url: this.url, length: raw.length }, 'dropped oversize frame');
+      return;
+    }
     let frame: unknown;
     try {
       frame = JSON.parse(raw);

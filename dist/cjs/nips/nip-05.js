@@ -10,37 +10,73 @@ exports.createNIP05Metadata = createNIP05Metadata;
 exports.createNIP05VerificationCache = createNIP05VerificationCache;
 exports.createNIP05BatchVerifier = createNIP05BatchVerifier;
 const http_js_1 = require("../utils/http.js");
+const NIP05_NAME = /^[a-z0-9._-]+$/;
+// A DNS hostname: dot-separated labels of letters, digits and inner hyphens,
+// with at least one dot. Rejects paths, queries, fragments, ports,
+// credentials and IP literals' brackets.
+const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+// A last label that is all digits or 0x-hex makes WHATWG URL parse the host as
+// an IPv4 number (e.g. `0x7f.1` -> 127.0.0.1); real TLDs are never numeric.
+const NUMERIC_LAST_LABEL = /^(0x[0-9a-f]*|[0-9]+)$/;
+const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
 /**
  * Verifies a NIP-05 identifier
+ * Fetches `https://<domain>/.well-known/nostr.json?name=<name>` with a timeout,
+ * refusing redirects (NIP-05: fetchers MUST ignore redirects). The domain must
+ * be a plain DNS hostname (no path, query, port, credentials or IP literal).
  * @param identifier - Internet identifier (user@domain.com)
- * @param pubkey - Public key to verify
+ * @param pubkey - Public key to verify (hex)
  * @param logger - Logger instance
+ * @param options - `timeoutMs` (default 10000)
  * @returns {Promise<NIP05VerificationResult>} Verification result
  */
-async function verifyNIP05Identifier(identifier, pubkey, logger) {
+async function verifyNIP05Identifier(identifier, pubkey, logger, options = {}) {
     try {
-        // Parse identifier
-        const [rawName, domain] = identifier.split('@');
-        if (!rawName || !domain) {
+        if (typeof identifier !== 'string') {
+            return { valid: false, error: 'Invalid identifier format' };
+        }
+        const parts = identifier.split('@');
+        if (parts.length !== 2 || !parts[0] || !parts[1]) {
             return {
                 valid: false,
                 error: 'Invalid identifier format'
             };
         }
-        // Normalize + percent-encode the local-part before building the query so
-        // reserved characters (&, #, spaces, ...) cannot corrupt or hijack the request.
-        const name = rawName.toLowerCase();
+        // Reject non-ASCII before lowercasing (toLowerCase can map non-ASCII
+        // characters onto ASCII ones).
+        if (!PRINTABLE_ASCII.test(parts[0]) || !PRINTABLE_ASCII.test(parts[1])) {
+            return { valid: false, error: 'Invalid identifier format' };
+        }
+        // NIP-05: the local-part is case-insensitive and limited to a-z0-9-_.
+        const name = parts[0].toLowerCase();
+        const domain = parts[1].toLowerCase();
+        if (!NIP05_NAME.test(name)) {
+            return { valid: false, error: 'Invalid identifier name' };
+        }
+        const lastLabel = domain.slice(domain.lastIndexOf('.') + 1);
+        if (!HOSTNAME.test(domain) || IPV4.test(domain) || NUMERIC_LAST_LABEL.test(lastLabel)) {
+            return { valid: false, error: 'Invalid identifier domain' };
+        }
         const url = `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`;
-        const response = await (0, http_js_1.fetchJson)(url);
-        if (!response || !response.names || !response.names[name]) {
+        // The URL parser must see exactly the host we validated (no IPv4 number
+        // forms, no IDNA rewriting).
+        if (new URL(url).hostname !== domain) {
+            return { valid: false, error: 'Invalid identifier domain' };
+        }
+        const response = await (0, http_js_1.fetchJson)(url, {
+            redirect: 'manual',
+            timeoutMs: options.timeoutMs,
+        });
+        const names = response && typeof response === 'object' ? response.names : undefined;
+        if (!names || typeof names !== 'object' || !Object.prototype.hasOwnProperty.call(names, name)) {
             return {
                 valid: false,
                 error: 'Name not found in well-known file'
             };
         }
-        // Verify name matches pubkey
-        const verifiedPubkey = response.names[name];
-        if (!verifiedPubkey) {
+        const verifiedPubkey = names[name];
+        if (typeof verifiedPubkey !== 'string' || !verifiedPubkey) {
             return {
                 valid: false,
                 error: 'Name not found'
@@ -53,7 +89,9 @@ async function verifyNIP05Identifier(identifier, pubkey, logger) {
             };
         }
         // Get associated relays if available
-        const relays = response.relays?.[verifiedPubkey];
+        const relays = response.relays && Object.prototype.hasOwnProperty.call(response.relays, verifiedPubkey)
+            ? response.relays[verifiedPubkey]
+            : undefined;
         return {
             valid: true,
             pubkey: verifiedPubkey,

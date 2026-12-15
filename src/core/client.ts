@@ -28,10 +28,24 @@ export class NostrWSClient {
   private readonly buffer: NostrWSMessage[] = [];
   private readonly subs = new Map<string, NostrWSMessage>();
 
+  private readonly relayUrls: string[];
+  /** When the current connection opened (ms epoch), or 0. */
+  private connectedAt = 0;
+  /** Socket still opening, closed by disconnect(). */
+  private opening: RelayConnection | null = null;
+  /** Bumped by disconnect() so an in-flight connect() cannot install itself afterwards. */
+  private generation = 0;
+
+  /**
+   * @param relays - One relay URL or a non-empty list to fail over between
+   * @param options - Client options
+   */
   constructor(
-    private readonly relayUrls: string[],
+    relays: string | string[],
     private readonly options: NostrWSClientOptions = {}
   ) {
+    this.relayUrls = typeof relays === 'string' ? [relays] : [...relays];
+    if (this.relayUrls.length === 0) throw new Error('NostrWSClient needs at least one relay URL');
     this.logger = options.logger ?? silentLogger;
   }
 
@@ -47,19 +61,25 @@ export class NostrWSClient {
       this.reconnectTimeout = null;
     }
     const reconnecting = this.connectionState === ConnectionState.RECONNECTING;
-    if (!reconnecting) this.setState(ConnectionState.CONNECTING);
+    if (!reconnecting) {
+      // A connect() called by the user starts a fresh reconnect budget.
+      this.reconnectAttempts = 0;
+      this.setState(ConnectionState.CONNECTING);
+    }
 
+    const generation = this.generation;
     const count = this.relayUrls.length;
-    const start = count > 0 ? this.rotation % count : 0;
+    const start = this.rotation % count;
     let lastError: unknown = new Error('No relay URLs given');
 
     for (let i = 0; i < count; i++) {
       const url = this.relayUrls[(start + i) % count];
       try {
-        await this.connectTo(url);
+        await this.connectTo(url, generation);
         this.rotation = (start + i) % count;
         return;
       } catch (error) {
+        if (generation !== this.generation) throw new Error('Disconnected while connecting');
         lastError = error;
         this.logger.warn({ url, error }, 'Relay connection attempt failed, trying next');
       }
@@ -71,7 +91,7 @@ export class NostrWSClient {
     throw lastError instanceof Error ? lastError : new Error('Failed to connect to any relay');
   }
 
-  private async connectTo(url: string): Promise<void> {
+  private async connectTo(url: string, generation: number): Promise<void> {
     if (url.startsWith('ws://') && !url.includes('localhost') && !url.includes('127.0.0.1')) {
       this.logger.warn({ url }, 'Connecting over plaintext ws://; messages are not encrypted');
     }
@@ -85,15 +105,22 @@ export class NostrWSClient {
       maxQueue: this.options.queueSize ?? 100
     });
     conn.on('error', (error) => this.options.onError?.(error));
+    this.opening = conn;
     try {
       await conn.connect();
     } catch (error) {
       conn.close();
       throw error;
+    } finally {
+      if (this.opening === conn) this.opening = null;
+    }
+    if (generation !== this.generation) {
+      conn.close();
+      throw new Error('Disconnected while connecting');
     }
 
     this.conn = conn;
-    this.reconnectAttempts = 0;
+    this.connectedAt = Date.now();
     conn.on('message', (_frame, raw) => this.options.onMessage?.(raw));
     conn.on('state', (state) => {
       if (state === 'failed' && this.conn === conn) {
@@ -118,9 +145,12 @@ export class NostrWSClient {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;
     }
+    this.generation++;
     const conn = this.conn;
     this.conn = null;
     conn?.close();
+    this.opening?.close();
+    this.opening = null;
     this.buffer.length = 0;
     this.subs.clear();
     this.setState(ConnectionState.DISCONNECTED);
@@ -155,6 +185,10 @@ export class NostrWSClient {
   }
 
   private handleDisconnect(): void {
+    // Restore the budget only after a stable connection (see stableConnectionMs).
+    const stableMs = this.options.stableConnectionMs ?? 5000;
+    if (this.connectedAt && Date.now() - this.connectedAt >= stableMs) this.reconnectAttempts = 0;
+    this.connectedAt = 0;
     const max = this.options.retryAttempts ?? Infinity;
     if (this.reconnectAttempts >= max) {
       this.logger.warn('Max reconnection attempts reached');

@@ -25,3 +25,11 @@ export declare function validateSignature(message: NostrWSMessage, logger?: {
     debug: (...a: unknown[]) => void;
     error: (...a: unknown[]) => void;
 }): Promise<boolean>;
+/**
+ * Verify an event's shape, id and BIP-340 signature. Resolves `false` for
+ * anything that is not a correctly signed NIP-01 event. Never throws, never logs.
+ *
+ * @param event - Candidate event (any value)
+ * @returns Promise resolving to true only for a correctly signed event
+ */
+export declare function verifyEvent(event: unknown): Promise<boolean>;

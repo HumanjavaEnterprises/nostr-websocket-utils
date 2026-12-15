@@ -25,7 +25,11 @@ class Emitter {
             return;
         for (const fn of [...set]) {
             try {
-                fn(...args);
+                // An async listener's rejection must not become an unhandled rejection.
+                const result = fn(...args);
+                if (result && typeof result.then === 'function') {
+                    result.then(undefined, () => { });
+                }
             }
             catch {
                 // A throwing listener must not break the connection loop.
