@@ -5,9 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-## [0.6.0] - Unreleased
+## [0.6.0] - 2026-12-15
 
 The relay client now works in browsers, phone webviews, React Native and web
 workers. The 0.5.x browser bundle could not connect to a relay (it bundled a
