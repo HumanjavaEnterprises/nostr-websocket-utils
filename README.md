@@ -258,7 +258,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the 0.6.0 migration notes.
 
 We actively monitor and address security vulnerabilities in this codebase. **`npm audit --omit=dev` reports zero vulnerabilities** for this package — there are no known security issues in production dependencies.
 
-Any remaining `npm audit` findings are in development-only tooling (eslint, typescript-eslint, vitest, typedoc, etc.) and stem from transitive dependencies with no upstream fix available. These are devDependencies that are never included in the published package and pose no risk to consumers of this library. We monitor upstream fixes and update promptly when they become available.
+Any remaining `npm audit` findings are moderate-severity advisories in development-only tooling (vitest, typedoc and their transitive dependencies) whose fixes require breaking major upgrades. CI fails on any advisory in shipped dependencies and on any high or critical advisory in dev dependencies. These are devDependencies that are never included in the published package and pose no risk to consumers of this library. We monitor upstream fixes and update promptly when they become available.
 
 ## Contributing
 
