@@ -42,6 +42,23 @@ Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
 - The browser bundle exports `RelayPool`, `RelayConnection`, `NostrWSClient`
   and the NIP-01 builders and validators.
 
+### Fixed
+- Publishes still waiting for an `OK` when the socket drops are re-sent after
+  the reconnect instead of timing out.
+- Reconnect backoff resets when the first frame arrives from the relay, not
+  when the socket opens, so a relay that accepts and then drops connections
+  keeps backing off.
+
+### Known issues
+- `nostr-websocket-utils/browser` is a script-tag build (global
+  `NostrWebSocketUtils`); importing it as an ES module yields `undefined`
+  without a bundler warning. Bundlers should import the root entry.
+- Importing only the relay client from the root entry still bundles the crypto
+  helpers (about 86 KB minified).
+- When the client closes a socket and the relay never completes the close
+  handshake, reconnect waits for the browser or runtime to report the close
+  (about 10 s in testing) before starting.
+
 ### Breaking
 - **Server code moved to `nostr-websocket-utils/node`:** `NostrWSServer`,
   `NostrServer`, `createServer`, transports, metrics, rate limiters and the
