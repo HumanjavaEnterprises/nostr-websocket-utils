@@ -99,7 +99,7 @@ describe('W1: browser entry', () => {
 
 describe('W9/W10: manifest hygiene', () => {
   it('declares engines and drops uuid / pino / @types from runtime deps', () => {
-    expect(pkg.engines?.node).toBe('>=20.19');
+    expect(pkg.engines?.node).toBe('>=22.12.0');
     const deps = Object.keys(pkg.dependencies ?? {});
     expect(deps).not.toContain('uuid');
     expect(deps).not.toContain('pino');

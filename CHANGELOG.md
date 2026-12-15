@@ -13,6 +13,7 @@ Fixes from the 2026-11-10 review of the published 0.5.0 tarball. Minor bump
 (0.x) because of the breaking changes listed first.
 
 ### Breaking
+- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life. CI now runs on Node 22, 24 and 26.
 - **`onMessage` receives the parsed, validated frame** (e.g. `['EVENT', subId, event]`)
   instead of the raw JSON string. Frames that fail validation never reach it;
   they go to the new `onInvalidMessage(raw, reason)`. Migration: drop your

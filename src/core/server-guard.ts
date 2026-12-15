@@ -190,7 +190,15 @@ export interface ClientFrameQueueOptions {
   onTimeout?: (error: Error) => void;
   /** Frames wait for this (up to handlerTimeoutMs) before processing starts (e.g. the onConnection hook). */
   ready?: Promise<unknown>;
+  /**
+   * Called when `ready` rejects. Not called if the wait already timed out
+   * (that was reported through onTimeout), so a failure is reported once.
+   */
+  onReadyError?: (error: unknown) => void;
 }
+
+/** Accepts the next frame; `dispose()` cancels the pending ready timer (call on close and on server stop). */
+export type ClientFrameQueue = ((raw: string) => void) & { dispose(): void };
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve));
 
@@ -204,7 +212,7 @@ export function createClientFrameQueue(
   socket: GuardSocket,
   handle: (raw: string) => Promise<void>,
   options: ClientFrameQueueOptions = {}
-): (raw: string) => void {
+): ClientFrameQueue {
   const maxPending = options.maxPendingPerClient ?? DEFAULT_MAX_PENDING_PER_CLIENT;
   const timeoutMs = options.handlerTimeoutMs ?? DEFAULT_HANDLER_TIMEOUT_MS;
   let pending = 0;
@@ -212,18 +220,26 @@ export function createClientFrameQueue(
   // The onConnection wait gets the same budget as a handler: if it does not
   // settle in time it is reported and frames are processed anyway.
   let readyTimer: ReturnType<typeof setTimeout> | undefined;
-  const readyTimeout = new Promise<'timeout'>(resolve => {
+  let settleReadyTimeout: ((outcome: 'timeout' | 'disposed') => void) | undefined;
+  let readyTimedOut = false;
+  const readyTimeout = new Promise<'timeout' | 'disposed'>(resolve => {
+    settleReadyTimeout = resolve;
     readyTimer = setTimeout(() => resolve('timeout'), timeoutMs);
   });
   let chain: Promise<void> = Promise.race([
     (options.ready ?? Promise.resolve()).then(
       () => 'done' as const,
-      () => 'done' as const
+      error => {
+        // A rejection after the timeout was already reported is dropped.
+        if (!readyTimedOut) options.onReadyError?.(error);
+        return 'done' as const;
+      }
     ),
     readyTimeout,
   ]).then(outcome => {
     clearTimeout(readyTimer);
     if (outcome === 'timeout') {
+      readyTimedOut = true;
       options.onTimeout?.(new Error(`onConnection timed out after ${timeoutMs} ms`));
     }
   });
@@ -243,7 +259,7 @@ export function createClientFrameQueue(
     }
   };
 
-  return (raw: string) => {
+  const enqueue = (raw: string) => {
     if (isClientClosed(socket)) return;
     if (pending >= maxPending) {
       closeClient(socket, 'too many pending messages');
@@ -261,4 +277,10 @@ export function createClientFrameQueue(
         pending--;
       });
   };
+  return Object.assign(enqueue, {
+    dispose(): void {
+      clearTimeout(readyTimer);
+      settleReadyTimeout?.('disposed');
+    },
+  });
 }

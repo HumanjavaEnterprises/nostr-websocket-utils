@@ -10,6 +10,7 @@ import { NostrWSServerOptions, NostrWSServerSocket } from '../types/websocket.js
 import { NostrWSMessage } from '../types/messages.js';
 import { RateLimiter } from '../utils/rate-limiter.js';
 import { screenClientMessage, createClientFrameQueue, reply } from './server-guard.js';
+import type { ClientFrameQueue } from './server-guard.js';
 import { randomUUID } from 'node:crypto';
 
 const logger = createLogger('NostrWSServer');
@@ -22,6 +23,8 @@ export class NostrWSServer {
   private options: NostrWSServerOptions;
   private rateLimiter?: RateLimiter;
   private pingInterval?: NodeJS.Timeout;
+  /** Live per-client frame queues, disposed on close and on stop(). */
+  private queues = new Set<ClientFrameQueue>();
 
   constructor(options: NostrWSServerOptions) {
     this.options = {
@@ -86,12 +89,9 @@ export class NostrWSServer {
         socket.isAlive = true;
       });
 
+      // Rejections (and sync throws) are reported once by the queue.
       const ready = (async () => {
-        try {
-          await this.options.onConnection?.(socket);
-        } catch (error) {
-          this.reportError(error, socket);
-        }
+        await this.options.onConnection?.(socket);
       })();
 
       // Frames are processed one at a time, in order, with a bounded backlog,
@@ -111,8 +111,14 @@ export class NostrWSServer {
           maxPendingPerClient: this.options.maxPendingPerClient,
           handlerTimeoutMs: this.options.handlerTimeoutMs,
           onTimeout: error => this.reportError(error, socket),
+          onReadyError: error => this.reportError(error, socket),
         }
       );
+      this.queues.add(enqueue);
+      socket.on('close', () => {
+        enqueue.dispose();
+        this.queues.delete(enqueue);
+      });
       socket.on('message', (data: Buffer) => enqueue(data.toString()));
     });
   }
@@ -174,6 +180,8 @@ export class NostrWSServer {
    * Stop the server and clean up resources
    */
   public stop(): void {
+    for (const queue of this.queues) queue.dispose();
+    this.queues.clear();
     if (this.pingInterval) {
       clearInterval(this.pingInterval);
     }

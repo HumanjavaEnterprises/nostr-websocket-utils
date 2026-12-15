@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import { getLogger } from '../utils/logger.js';
 import { screenClientMessage, createClientFrameQueue } from './server-guard.js';
+import type { ClientFrameQueue } from './server-guard.js';
 import { NostrWSServerSocket, NostrWSServerOptions, NostrWSServerMessage } from '../types/websocket.js';
 
 const logger = getLogger('NostrWSServer');
@@ -14,6 +15,9 @@ export class NostrWSServer {
    * The underlying WebSocket server instance
    */
   private server: WebSocketServer;
+
+  /** Live per-client frame queues, disposed on close and on stop(). */
+  private queues = new Set<ClientFrameQueue>();
 
   /**
    * Creates a new Nostr WebSocket server instance
@@ -66,12 +70,9 @@ export class NostrWSServer {
         }
       });
 
+      // Rejections (and sync throws) are reported once by the queue.
       const ready = (async () => {
-        try {
-          await options.onConnection?.(socket);
-        } catch (error) {
-          reportError(error);
-        }
+        await options.onConnection?.(socket);
       })();
 
       // Frames are processed one at a time, in order, with a bounded backlog.
@@ -94,8 +95,14 @@ export class NostrWSServer {
           maxPendingPerClient: options.maxPendingPerClient,
           handlerTimeoutMs: options.handlerTimeoutMs,
           onTimeout: reportError,
+          onReadyError: reportError,
         }
       );
+      this.queues.add(enqueue);
+      socket.on('close', () => {
+        enqueue.dispose();
+        this.queues.delete(enqueue);
+      });
       socket.on('message', (data: Buffer) => enqueue(data.toString()));
     });
   }
@@ -104,6 +111,8 @@ export class NostrWSServer {
    * Closes the WebSocket server
    */
   public stop(): void {
+    for (const queue of this.queues) queue.dispose();
+    this.queues.clear();
     this.server.close();
   }
 }
