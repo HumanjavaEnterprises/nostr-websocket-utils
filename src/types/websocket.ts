@@ -3,11 +3,12 @@
  * @module types/websocket
  */
 
-import { WebSocket } from 'ws';
+import type { WebSocket } from 'ws';
 import { MessageType, NostrWSMessage } from './messages.js';
 import { MessagePriority } from './priority.js';
 import { RateLimitConfig } from '../utils/rate-limiter.js';
-import { Logger } from 'pino';
+import type { Logger } from './logger.js';
+export type { NostrWSClientOptions } from './client.js';
 
 /**
  * Extended WebSocket interface with additional properties
@@ -43,51 +44,6 @@ export interface ExtendedWebSocket extends WebSocket {
    * Timestamp of the last pong message
    */
   lastPong?: number;
-}
-
-/**
- * WebSocket client configuration options
- */
-export interface NostrWSClientOptions {
-  /**
-   * Logger instance
-   */
-  logger?: Logger;
-  
-  /**
-   * Connection timeout in milliseconds
-   */
-  connectionTimeout?: number;
-  
-  /**
-   * Number of retry attempts for reconnection
-   */
-  retryAttempts?: number;
-  
-  /**
-   * Delay between retry attempts in milliseconds
-   */
-  retryDelay?: number;
-  
-  /**
-   * Maximum queue size
-   */
-  queueSize?: number;
-
-  /**
-   * Maximum number of retries for sending messages
-   */
-  maxRetries?: number;
-
-  /**
-   * Message handler callback
-   */
-  onMessage?: (message: string) => void;
-  
-  /**
-   * Error handler callback
-   */
-  onError?: (error: Error) => void;
 }
 
 /**
