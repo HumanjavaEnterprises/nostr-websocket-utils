@@ -286,7 +286,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 - [nostr-protocol](https://github.com/nostr-protocol/nostr)
 
-## Support
+## Getting help
 
 If you have any questions or need help, please:
 
