@@ -114,4 +114,3 @@ export function encodeBech32Tags(tags) {
         }
     });
 }
-//# sourceMappingURL=nip-19.js.map

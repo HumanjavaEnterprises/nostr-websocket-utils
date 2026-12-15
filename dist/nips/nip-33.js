@@ -125,4 +125,3 @@ export function createEventReplacementHandler(_logger) {
         }
     };
 }
-//# sourceMappingURL=nip-33.js.map

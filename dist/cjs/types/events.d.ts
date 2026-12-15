@@ -71,4 +71,3 @@ export interface NostrWSEventHandlers {
     onDisconnect?: () => void;
     onReconnect?: () => void;
 }
-//# sourceMappingURL=events.d.ts.map

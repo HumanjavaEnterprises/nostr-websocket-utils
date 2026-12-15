@@ -10,7 +10,8 @@ exports.calculatePowEventId = calculatePowEventId;
 exports.validateEventPoW = validateEventPoW;
 exports.createDifficultyCalculator = createDifficultyCalculator;
 exports.createPowRateLimiter = createPowRateLimiter;
-const crypto_1 = require("crypto");
+const sha2_js_1 = require("@noble/hashes/sha2.js");
+const utils_js_1 = require("@noble/hashes/utils.js");
 /**
  * Calculates the number of leading zero bits in a hex string
  * @param hex - Hex string to check
@@ -42,7 +43,7 @@ function computeEventId(event) {
         event.tags,
         event.content
     ]);
-    return (0, crypto_1.createHash)('sha256').update(serialized).digest('hex');
+    return (0, utils_js_1.bytesToHex)((0, sha2_js_1.sha256)((0, utils_js_1.utf8ToBytes)(serialized)));
 }
 /**
  * Mines proof of work for an event per NIP-13: the nonce lives in a
@@ -162,4 +163,3 @@ function createPowRateLimiter(windowSeconds = 3600, maxDifficulty = 100) {
         }
     };
 }
-//# sourceMappingURL=nip-13.js.map

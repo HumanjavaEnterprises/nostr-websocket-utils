@@ -1,43 +1,43 @@
 "use strict";
 /**
- * @file Logger utility
+ * @file Logger utility. Platform-free: no pino, no process.env.
+ * Inject any pino-compatible logger; the default is silent.
  * @module utils/logger
  */
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.silentLogger = void 0;
+exports.consoleLogger = consoleLogger;
 exports.createLogger = createLogger;
 exports.getLogger = getLogger;
-exports.getChildLogger = getChildLogger;
-const pino_1 = __importDefault(require("pino"));
+const noop = () => { };
+/** A logger that discards everything (the library default). */
+exports.silentLogger = { debug: noop, info: noop, warn: noop, error: noop };
+const ORDER = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
 /**
- * Create a new logger instance
- * @param name Name of the logger
- * @returns Logger instance
+ * A console-backed logger at or above `level`. Works in browsers, workers and Node.
  */
-function createLogger(name) {
-    return (0, pino_1.default)({
-        name,
-        level: process.env.LOG_LEVEL || 'info',
-        timestamp: pino_1.default.stdTimeFunctions.isoTime
-    });
+function consoleLogger(level = 'info', name) {
+    const make = (lvl) => {
+        if (ORDER[lvl] < ORDER[level])
+            return noop;
+        return (objOrMsg, msg) => {
+            const prefix = name ? `[${name}]` : '[nostr-websocket-utils]';
+            if (msg !== undefined)
+                console[lvl](prefix, msg, objOrMsg);
+            else
+                console[lvl](prefix, objOrMsg);
+        };
+    };
+    return { debug: make('debug'), info: make('info'), warn: make('warn'), error: make('error') };
 }
 /**
- * Get a logger instance for a specific component
- * @param component Component name for the logger
- * @returns Logger instance
+ * Create a logger for a component. Returns the silent logger; inject your own
+ * logger through component options to see output.
  */
+function createLogger(_name) {
+    return exports.silentLogger;
+}
+/** Alias of {@link createLogger}, kept for 0.5.x compatibility. */
 function getLogger(component) {
     return createLogger(component);
 }
-/**
- * Get a child logger instance
- * @param parent Parent logger instance
- * @param bindings Additional bindings for the child logger
- * @returns Child logger instance
- */
-function getChildLogger(parent, bindings) {
-    return parent.child(bindings);
-}
-//# sourceMappingURL=logger.js.map

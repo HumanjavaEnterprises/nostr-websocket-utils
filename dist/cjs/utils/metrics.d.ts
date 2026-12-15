@@ -78,4 +78,3 @@ export declare class RelayMetricsTracker extends EventEmitter {
     getPrometheusMetrics(): string;
 }
 export declare const metricsTracker: RelayMetricsTracker;
-//# sourceMappingURL=metrics.d.ts.map

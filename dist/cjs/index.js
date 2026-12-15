@@ -1,6 +1,7 @@
 "use strict";
 /**
- * @file Main entry point for the nostr-websocket-utils library
+ * @file Main entry point (platform-free: browsers, phones, workers, Node 22+).
+ * Server, transport and metrics live in `nostr-websocket-utils/node`.
  * @module nostr-websocket-utils
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
@@ -18,23 +19,23 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getLogger = exports.createServer = exports.NostrServer = exports.NostrWSServer = exports.NostrWSClient = void 0;
-// Core functionality
+exports.silentLogger = exports.consoleLogger = exports.createLogger = exports.getLogger = exports.MessageQueue = exports.NostrWSClient = void 0;
+// Relay client
+__exportStar(require("./relay/index.js"), exports);
+// Compatibility client and queue
 var client_js_1 = require("./core/client.js");
 Object.defineProperty(exports, "NostrWSClient", { enumerable: true, get: function () { return client_js_1.NostrWSClient; } });
-var server_js_1 = require("./core/server.js");
-Object.defineProperty(exports, "NostrWSServer", { enumerable: true, get: function () { return server_js_1.NostrWSServer; } });
-var nostr_server_js_1 = require("./core/nostr-server.js");
-Object.defineProperty(exports, "NostrServer", { enumerable: true, get: function () { return nostr_server_js_1.NostrWSServer; } });
-var nostr_server_js_2 = require("./core/nostr-server.js");
-Object.defineProperty(exports, "createServer", { enumerable: true, get: function () { return nostr_server_js_2.createWSServer; } });
-// Utilities
+var queue_js_1 = require("./core/queue.js");
+Object.defineProperty(exports, "MessageQueue", { enumerable: true, get: function () { return queue_js_1.MessageQueue; } });
+// Logging
 var logger_js_1 = require("./utils/logger.js");
 Object.defineProperty(exports, "getLogger", { enumerable: true, get: function () { return logger_js_1.getLogger; } });
+Object.defineProperty(exports, "createLogger", { enumerable: true, get: function () { return logger_js_1.createLogger; } });
+Object.defineProperty(exports, "consoleLogger", { enumerable: true, get: function () { return logger_js_1.consoleLogger; } });
+Object.defineProperty(exports, "silentLogger", { enumerable: true, get: function () { return logger_js_1.silentLogger; } });
 // Crypto operations
 __exportStar(require("./crypto/index.js"), exports);
 // NIP implementations
 __exportStar(require("./nips/index.js"), exports);
 // Type definitions
 __exportStar(require("./types/index.js"), exports);
-//# sourceMappingURL=index.js.map

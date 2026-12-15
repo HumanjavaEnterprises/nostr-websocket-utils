@@ -3,4 +3,3 @@
  * @module types/events
  */
 export {};
-//# sourceMappingURL=events.js.map

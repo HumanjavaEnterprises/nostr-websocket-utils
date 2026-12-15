@@ -52,4 +52,3 @@ __exportStar(require("./nip-28.js"), exports);
 __exportStar(require("./nip-33.js"), exports);
 // Nostr Connect / Remote Signing Transport (NIP-46)
 __exportStar(require("./nip-46.js"), exports);
-//# sourceMappingURL=index.js.map

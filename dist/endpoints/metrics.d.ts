@@ -27,4 +27,3 @@ export declare class MetricsEndpoint {
     stop(): Promise<void>;
 }
 export declare const metricsEndpoint: MetricsEndpoint;
-//# sourceMappingURL=metrics.d.ts.map

@@ -118,4 +118,3 @@ exports.pingRequest = nostr_crypto_utils_1.nip46.pingRequest;
 exports.getPublicKeyRequest = nostr_crypto_utils_1.nip46.getPublicKeyRequest;
 /** Create a 'sign_event' request */
 exports.signEventRequest = nostr_crypto_utils_1.nip46.signEventRequest;
-//# sourceMappingURL=nip-46.js.map

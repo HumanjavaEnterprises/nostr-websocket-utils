@@ -1,26 +1,21 @@
 /**
- * @file Logger utility
+ * @file Logger utility. Platform-free: no pino, no process.env.
+ * Inject any pino-compatible logger; the default is silent.
  * @module utils/logger
  */
-import { Logger } from 'pino';
+import type { Logger } from '../types/logger.js';
+/** A logger that discards everything (the library default). */
+export declare const silentLogger: Logger;
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 /**
- * Create a new logger instance
- * @param name Name of the logger
- * @returns Logger instance
+ * A console-backed logger at or above `level`. Works in browsers, workers and Node.
  */
-export declare function createLogger(name: string): Logger;
+export declare function consoleLogger(level?: LogLevel, name?: string): Logger;
 /**
- * Get a logger instance for a specific component
- * @param component Component name for the logger
- * @returns Logger instance
+ * Create a logger for a component. Returns the silent logger; inject your own
+ * logger through component options to see output.
  */
-export declare function getLogger(component: string): Logger;
-/**
- * Get a child logger instance
- * @param parent Parent logger instance
- * @param bindings Additional bindings for the child logger
- * @returns Child logger instance
- */
-export declare function getChildLogger(parent: Logger, bindings: object): Logger;
+export declare function createLogger(_name?: string): Logger;
+/** Alias of {@link createLogger}, kept for 0.5.x compatibility. */
+export declare function getLogger(component?: string): Logger;
 export type { Logger };
-//# sourceMappingURL=logger.d.ts.map

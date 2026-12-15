@@ -1,0 +1,35 @@
+/**
+ * @file Tiny typed event emitter (no Node `events`).
+ * @module relay/emitter
+ */
+export class Emitter {
+    constructor() {
+        this.listeners = new Map();
+    }
+    /** Add a listener. Returns a function that removes it. */
+    on(event, fn) {
+        let set = this.listeners.get(event);
+        if (!set)
+            this.listeners.set(event, (set = new Set()));
+        set.add(fn);
+        return () => {
+            set.delete(fn);
+        };
+    }
+    emit(event, ...args) {
+        const set = this.listeners.get(event);
+        if (!set)
+            return;
+        for (const fn of [...set]) {
+            try {
+                fn(...args);
+            }
+            catch {
+                // A throwing listener must not break the connection loop.
+            }
+        }
+    }
+    removeAllListeners() {
+        this.listeners.clear();
+    }
+}

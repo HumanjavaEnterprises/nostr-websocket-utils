@@ -140,4 +140,3 @@ export function createTimeSyncManager(logger) {
         }
     };
 }
-//# sourceMappingURL=nip-22.js.map

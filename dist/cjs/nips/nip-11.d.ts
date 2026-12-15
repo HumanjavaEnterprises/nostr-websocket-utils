@@ -62,4 +62,3 @@ export declare function scoreRelayCapabilities(info: RelayInformation, preferenc
     requireAuth?: boolean;
     requirePayment?: boolean;
 }): number;
-//# sourceMappingURL=nip-11.d.ts.map

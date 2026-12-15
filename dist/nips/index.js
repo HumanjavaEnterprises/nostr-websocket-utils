@@ -36,4 +36,3 @@ export * from './nip-28.js';
 export * from './nip-33.js';
 // Nostr Connect / Remote Signing Transport (NIP-46)
 export * from './nip-46.js';
-//# sourceMappingURL=index.js.map

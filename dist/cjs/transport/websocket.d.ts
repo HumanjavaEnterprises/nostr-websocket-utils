@@ -21,4 +21,3 @@ export declare class WebSocketTransport extends BaseTransport {
      */
     isConnected(endpoint: string): boolean;
 }
-//# sourceMappingURL=websocket.d.ts.map

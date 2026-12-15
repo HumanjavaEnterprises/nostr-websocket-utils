@@ -80,4 +80,3 @@ export function createCommandNoticeMessage(code, message) {
     const text = code ? `${code}: ${message}` : message;
     return ['NOTICE', text];
 }
-//# sourceMappingURL=nip-20.js.map

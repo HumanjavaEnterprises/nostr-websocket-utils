@@ -144,4 +144,3 @@ export function createChannelSubscriptionManager(logger) {
         }
     };
 }
-//# sourceMappingURL=nip-28.js.map

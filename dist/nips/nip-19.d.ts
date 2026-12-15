@@ -26,4 +26,3 @@ export declare function processBech32Tags(tags: string[][]): string[][];
  * Encode tags containing hex pubkeys to bech32
  */
 export declare function encodeBech32Tags(tags: string[][]): string[][];
-//# sourceMappingURL=nip-19.d.ts.map

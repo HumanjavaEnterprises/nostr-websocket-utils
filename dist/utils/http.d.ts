@@ -8,4 +8,3 @@
  * @returns Parsed JSON data
  */
 export declare function fetchJson<T>(url: string): Promise<T>;
-//# sourceMappingURL=http.d.ts.map

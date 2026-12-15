@@ -10,4 +10,3 @@ export declare enum MessagePriority {
     NORMAL = "NORMAL",
     LOW = "LOW"
 }
-//# sourceMappingURL=priority.d.ts.map

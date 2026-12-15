@@ -114,4 +114,3 @@ export const pingRequest = nip46.pingRequest;
 export const getPublicKeyRequest = nip46.getPublicKeyRequest;
 /** Create a 'sign_event' request */
 export const signEventRequest = nip46.signEventRequest;
-//# sourceMappingURL=nip-46.js.map

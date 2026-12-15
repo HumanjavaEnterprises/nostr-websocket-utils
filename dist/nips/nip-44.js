@@ -132,4 +132,3 @@ export function validateEncryptedDM44(message, logger) {
         return false;
     }
 }
-//# sourceMappingURL=nip-44.js.map

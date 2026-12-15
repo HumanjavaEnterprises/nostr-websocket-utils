@@ -81,4 +81,3 @@ export interface PaginationHandler {
  * @returns {PaginationHandler} Pagination handler
  */
 export declare function createPaginationHandler(stateManager: SubscriptionStateManager, logger: Logger): PaginationHandler;
-//# sourceMappingURL=nip-15.d.ts.map

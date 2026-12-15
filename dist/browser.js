@@ -1,8 +1,12 @@
-import { NostrWSClient } from './core/client';
-// Re-export the client
-export { NostrWSClient };
-// Export a default object for UMD bundle
-export default {
-    NostrWSClient
-};
-//# sourceMappingURL=browser.js.map
+/**
+ * @file Browser IIFE bundle (global `NostrWebSocketUtils`). Relay client and
+ * NIP-01 wire helpers only; crypto lives in the ESM build.
+ */
+import { RelayConnection } from './relay/connection.js';
+import { RelayPool } from './relay/pool.js';
+import { QueueOverflowError, ConnectionClosedError, PublishTimeoutError } from './relay/types.js';
+import { NostrWSClient } from './core/client.js';
+import { consoleLogger, silentLogger } from './utils/logger.js';
+import { validateMessage, validateEvent, createEventMessage, createReqMessage, createCloseMessage } from './nips/nip-01.js';
+import { ConnectionState } from './types/messages.js';
+export { RelayConnection, RelayPool, QueueOverflowError, ConnectionClosedError, PublishTimeoutError, NostrWSClient, ConnectionState, consoleLogger, silentLogger, validateMessage, validateEvent, createEventMessage, createReqMessage, createCloseMessage };

@@ -59,4 +59,3 @@ export declare function createOkMessage(eventId: string, success?: boolean, mess
  */
 export declare function createCommandNoticeMessage(code: CommandStatusType, message: string): NostrWSMessage;
 export {};
-//# sourceMappingURL=nip-20.d.ts.map

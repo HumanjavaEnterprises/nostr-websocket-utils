@@ -24,4 +24,3 @@ export interface NostrRelayMetadata extends NostrRelayInfo {
     lastConnected?: number;
     lastDisconnected?: number;
 }
-//# sourceMappingURL=relays.d.ts.map

@@ -129,4 +129,3 @@ export class WebSocketTransport extends BaseTransport {
         return ws?.readyState === WebSocket.OPEN;
     }
 }
-//# sourceMappingURL=websocket.js.map

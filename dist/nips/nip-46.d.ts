@@ -109,4 +109,3 @@ export declare const pingRequest: typeof nip46.pingRequest;
 export declare const getPublicKeyRequest: typeof nip46.getPublicKeyRequest;
 /** Create a 'sign_event' request */
 export declare const signEventRequest: typeof nip46.signEventRequest;
-//# sourceMappingURL=nip-46.d.ts.map

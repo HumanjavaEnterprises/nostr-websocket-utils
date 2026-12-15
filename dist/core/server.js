@@ -5,7 +5,6 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import { createLogger } from '../utils/logger.js';
 import { createRateLimiter } from '../utils/rate-limiter.js';
-import { v4 as uuidv4 } from 'uuid';
 const logger = createLogger('NostrWSServer');
 /**
  * NostrWSServer class for handling WebSocket connections
@@ -39,7 +38,7 @@ export class NostrWSServer {
     setupServer() {
         this.wss.on('connection', async (ws) => {
             const socket = ws;
-            socket.clientId = uuidv4();
+            socket.clientId = globalThis.crypto.randomUUID();
             socket.subscriptions = new Set();
             socket.isAlive = true;
             logger.info(`Client connected: ${socket.clientId}`);
@@ -128,4 +127,3 @@ export class NostrWSServer {
         this.wss.close();
     }
 }
-//# sourceMappingURL=server.js.map

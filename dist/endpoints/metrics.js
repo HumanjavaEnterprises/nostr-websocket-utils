@@ -99,4 +99,3 @@ export class MetricsEndpoint {
 }
 // Export singleton instance with default configuration
 export const metricsEndpoint = new MetricsEndpoint();
-//# sourceMappingURL=metrics.js.map

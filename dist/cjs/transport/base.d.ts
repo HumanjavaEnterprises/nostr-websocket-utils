@@ -51,4 +51,3 @@ export declare abstract class BaseTransport extends EventEmitter {
     abstract disconnect(endpoint: string): Promise<void>;
     abstract send(endpoint: string, data: TransportData): Promise<void>;
 }
-//# sourceMappingURL=base.d.ts.map

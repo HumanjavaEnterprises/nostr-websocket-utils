@@ -2,9 +2,12 @@
  * @file Core type definitions
  * @module types
  */
-import type { WebSocket } from 'ws';
+import type { SocketFactory } from '../relay/types.js';
 import type { Logger } from './logger.js';
 import type { NostrWSMessage, NostrEvent as MessageNostrEvent } from './messages.js';
+import { ConnectionState } from './messages.js';
+export { ConnectionState };
+export type { NostrWSClientOptions } from './client.js';
 export type { NostrWSMessage } from './messages.js';
 export type { QueueItem } from './messages.js';
 export * from './filters.js';
@@ -12,27 +15,6 @@ export * from './relays.js';
 export * from './logger.js';
 export * from './priority.js';
 export type NostrEvent = MessageNostrEvent;
-/**
- * Extended WebSocket interface with client ID
- */
-export interface ExtendedWebSocket extends WebSocket {
-    clientId?: string;
-    isAlive?: boolean;
-    subscriptions?: Set<string>;
-    lastPing?: number;
-    reconnectAttempts?: number;
-    messageQueue?: NostrWSMessage[];
-}
-/**
- * WebSocket connection states
- */
-export declare enum ConnectionState {
-    CONNECTING = "CONNECTING",
-    CONNECTED = "CONNECTED",
-    DISCONNECTED = "DISCONNECTED",
-    RECONNECTING = "RECONNECTING",
-    FAILED = "FAILED"
-}
 /**
  * Retry configuration options
  */
@@ -63,7 +45,7 @@ export interface HeartbeatConfig {
  * WebSocket client options
  */
 export interface NostrWSOptions {
-    WebSocketImpl?: typeof WebSocket;
+    socketFactory?: SocketFactory;
     connectionTimeout?: number;
     retryAttempts?: number;
     retryDelay?: number;
@@ -120,25 +102,3 @@ export interface NostrWSClientEvents {
     stateChange?: (state: ConnectionState) => void;
     heartbeat?: () => void;
 }
-/**
- * Events emitted by the NostrWSServer
- */
-export interface NostrWSServerEvents {
-    /**
-     * Emitted when a client connects
-     * @param client - The connected client
-     */
-    connection: (client: ExtendedWebSocket) => void;
-    /**
-     * Emitted when a message is received from a client
-     * @param message - The received message
-     * @param client - The client that sent the message
-     */
-    message: (message: NostrWSMessage, client: ExtendedWebSocket) => void;
-    /**
-     * Emitted when an error occurs
-     * @param error - The error that occurred
-     */
-    error: (error: Error) => void;
-}
-//# sourceMappingURL=index.d.ts.map

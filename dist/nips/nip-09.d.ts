@@ -90,4 +90,3 @@ export interface DeletionSubscriptionManager {
  */
 export declare function createDeletionSubscriptionManager(_logger: any): DeletionSubscriptionManager;
 export {};
-//# sourceMappingURL=nip-09.d.ts.map

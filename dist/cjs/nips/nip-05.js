@@ -157,4 +157,3 @@ function createNIP05BatchVerifier(logger, cache) {
         }
     };
 }
-//# sourceMappingURL=nip-05.js.map

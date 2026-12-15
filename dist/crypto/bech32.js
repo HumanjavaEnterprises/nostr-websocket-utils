@@ -170,4 +170,3 @@ export function decodeFromBech32(str, limit = 1023) {
     const hex = bytes.map(b => b.toString(16).padStart(2, '0')).join('');
     return { prefix: hrp, hex };
 }
-//# sourceMappingURL=bech32.js.map

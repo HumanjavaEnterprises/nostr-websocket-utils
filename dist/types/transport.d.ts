@@ -95,4 +95,3 @@ export interface TransportFactory {
      */
     create(options: unknown): Transport;
 }
-//# sourceMappingURL=transport.d.ts.map

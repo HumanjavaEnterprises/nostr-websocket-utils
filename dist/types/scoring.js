@@ -27,4 +27,3 @@ export class DefaultScoringStrategy {
             (activityScore * this.weights.activity));
     }
 }
-//# sourceMappingURL=scoring.js.map

@@ -3,7 +3,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.NostrWSServer = void 0;
 exports.createWSServer = createWSServer;
 const ws_1 = require("ws");
-const uuid_1 = require("uuid");
 const logger_js_1 = require("../utils/logger.js");
 const logger = (0, logger_js_1.getLogger)('NostrWSServer');
 /**
@@ -28,7 +27,7 @@ class NostrWSServer {
          */
         this.server.on('connection', async (ws) => {
             const socket = ws;
-            socket.clientId = (0, uuid_1.v4)();
+            socket.clientId = globalThis.crypto.randomUUID();
             socket.subscriptions = new Set();
             socket.isAlive = true;
             logger.info(`Client connected: ${socket.clientId}`);
@@ -99,4 +98,3 @@ exports.NostrWSServer = NostrWSServer;
 function createWSServer(options) {
     return new NostrWSServer(options);
 }
-//# sourceMappingURL=nostr-server.js.map

@@ -78,4 +78,3 @@ export interface NostrWSHandlers {
      */
     close?: (ws: WebSocket) => void;
 }
-//# sourceMappingURL=handlers.d.ts.map

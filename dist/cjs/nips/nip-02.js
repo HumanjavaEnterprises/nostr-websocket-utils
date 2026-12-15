@@ -116,4 +116,3 @@ function createContactListManager(_logger) {
         }
     };
 }
-//# sourceMappingURL=nip-02.js.map

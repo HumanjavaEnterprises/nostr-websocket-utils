@@ -64,4 +64,3 @@ export declare function extractDelegation(event: NostrEvent): Delegation | null;
  */
 export declare function validateDelegatedEvent(event: NostrEvent): Promise<boolean>;
 export {};
-//# sourceMappingURL=nip-26.d.ts.map

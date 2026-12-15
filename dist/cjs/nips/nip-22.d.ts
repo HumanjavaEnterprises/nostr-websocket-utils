@@ -87,4 +87,3 @@ export interface TimeSyncManager {
  * @returns {TimeSyncManager} Time sync manager
  */
 export declare function createTimeSyncManager(logger: Logger): TimeSyncManager;
-//# sourceMappingURL=nip-22.d.ts.map

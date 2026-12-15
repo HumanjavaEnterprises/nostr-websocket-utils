@@ -48,4 +48,3 @@ export interface ValidatorFactory {
      */
     createMessageValidator(): NostrMessageValidator;
 }
-//# sourceMappingURL=validation.d.ts.map

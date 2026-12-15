@@ -106,4 +106,3 @@ class BaseTransport extends events_1.EventEmitter {
     }
 }
 exports.BaseTransport = BaseTransport;
-//# sourceMappingURL=base.js.map

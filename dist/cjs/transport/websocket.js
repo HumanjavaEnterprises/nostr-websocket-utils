@@ -136,4 +136,3 @@ class WebSocketTransport extends base_js_1.BaseTransport {
     }
 }
 exports.WebSocketTransport = WebSocketTransport;
-//# sourceMappingURL=websocket.js.map

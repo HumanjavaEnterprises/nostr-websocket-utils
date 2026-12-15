@@ -25,4 +25,3 @@ export declare class NostrWSServer {
  * @returns {NostrWSServer} The created server instance
  */
 export declare function createWSServer(options: NostrWSServerOptions): NostrWSServer;
-//# sourceMappingURL=nostr-server.d.ts.map

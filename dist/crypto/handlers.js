@@ -64,4 +64,3 @@ export async function validateSignature(message, logger) {
         return false;
     }
 }
-//# sourceMappingURL=handlers.js.map

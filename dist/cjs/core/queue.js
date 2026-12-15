@@ -16,14 +16,15 @@ class MessageQueue {
         this.options = options;
         this.queue = [];
         this.processing = false;
-        this.logger = (0, logger_js_1.createLogger)('MessageQueue');
+        this.logger = options.logger ?? logger_js_1.silentLogger;
     }
     /**
      * Add a message to the queue
      */
     async enqueue(message) {
-        if (this.options.maxSize &&
-            this.queue.length >= this.options.maxSize) {
+        this.removeStale();
+        const maxSize = this.options.maxSize ?? 100;
+        if (maxSize > 0 && this.queue.length >= maxSize) {
             throw new Error('Queue is full');
         }
         // Store the original tuple verbatim — never destructure/rebuild it, or
@@ -81,7 +82,10 @@ class MessageQueue {
         finally {
             this.processing = false;
         }
-        // Clean up stale messages (reverse iteration to avoid index mutation bug)
+        this.removeStale();
+    }
+    /** Drop messages older than `staleTimeout` (reverse iteration keeps indexes valid). */
+    removeStale() {
         if (this.options.staleTimeout) {
             const now = Date.now();
             const staleTimeout = this.options.staleTimeout;
@@ -107,4 +111,3 @@ class MessageQueue {
     }
 }
 exports.MessageQueue = MessageQueue;
-//# sourceMappingURL=queue.js.map

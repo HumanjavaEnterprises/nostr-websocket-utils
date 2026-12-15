@@ -3,7 +3,8 @@
  * @module nips/nip-13
  * @see https://github.com/nostr-protocol/nips/blob/master/13.md
  */
-import { createHash } from 'crypto';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 /**
  * Calculates the number of leading zero bits in a hex string
  * @param hex - Hex string to check
@@ -35,7 +36,7 @@ function computeEventId(event) {
         event.tags,
         event.content
     ]);
-    return createHash('sha256').update(serialized).digest('hex');
+    return bytesToHex(sha256(utf8ToBytes(serialized)));
 }
 /**
  * Mines proof of work for an event per NIP-13: the nonce lives in a
@@ -155,4 +156,3 @@ export function createPowRateLimiter(windowSeconds = 3600, maxDifficulty = 100) 
         }
     };
 }
-//# sourceMappingURL=nip-13.js.map

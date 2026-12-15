@@ -19,19 +19,9 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ConnectionState = void 0;
+const messages_js_1 = require("./messages.js");
+Object.defineProperty(exports, "ConnectionState", { enumerable: true, get: function () { return messages_js_1.ConnectionState; } });
 __exportStar(require("./filters.js"), exports);
 __exportStar(require("./relays.js"), exports);
 __exportStar(require("./logger.js"), exports);
 __exportStar(require("./priority.js"), exports);
-/**
- * WebSocket connection states
- */
-var ConnectionState;
-(function (ConnectionState) {
-    ConnectionState["CONNECTING"] = "CONNECTING";
-    ConnectionState["CONNECTED"] = "CONNECTED";
-    ConnectionState["DISCONNECTED"] = "DISCONNECTED";
-    ConnectionState["RECONNECTING"] = "RECONNECTING";
-    ConnectionState["FAILED"] = "FAILED";
-})(ConnectionState || (exports.ConnectionState = ConnectionState = {}));
-//# sourceMappingURL=index.js.map

@@ -1,5 +1,4 @@
 import { WebSocketServer } from 'ws';
-import { v4 as uuidv4 } from 'uuid';
 import { getLogger } from '../utils/logger.js';
 const logger = getLogger('NostrWSServer');
 /**
@@ -24,7 +23,7 @@ export class NostrWSServer {
          */
         this.server.on('connection', async (ws) => {
             const socket = ws;
-            socket.clientId = uuidv4();
+            socket.clientId = globalThis.crypto.randomUUID();
             socket.subscriptions = new Set();
             socket.isAlive = true;
             logger.info(`Client connected: ${socket.clientId}`);
@@ -94,4 +93,3 @@ export class NostrWSServer {
 export function createWSServer(options) {
     return new NostrWSServer(options);
 }
-//# sourceMappingURL=nostr-server.js.map

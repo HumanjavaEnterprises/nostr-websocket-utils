@@ -92,4 +92,3 @@ export interface EventReplacementHandler {
  * @returns {EventReplacementHandler} Replacement handler
  */
 export declare function createEventReplacementHandler(_logger: Logger): EventReplacementHandler;
-//# sourceMappingURL=nip-33.d.ts.map

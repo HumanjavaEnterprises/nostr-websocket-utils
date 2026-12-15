@@ -26,4 +26,3 @@ export declare class NostrWSServer {
      */
     stop(): void;
 }
-//# sourceMappingURL=server.d.ts.map

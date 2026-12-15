@@ -83,4 +83,3 @@ export interface PowRateLimiter {
  * @returns {PowRateLimiter} Rate limiter
  */
 export declare function createPowRateLimiter(windowSeconds?: number, maxDifficulty?: number): PowRateLimiter;
-//# sourceMappingURL=nip-13.d.ts.map

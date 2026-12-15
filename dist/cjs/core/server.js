@@ -8,7 +8,6 @@ exports.NostrWSServer = void 0;
 const ws_1 = require("ws");
 const logger_js_1 = require("../utils/logger.js");
 const rate_limiter_js_1 = require("../utils/rate-limiter.js");
-const uuid_1 = require("uuid");
 const logger = (0, logger_js_1.createLogger)('NostrWSServer');
 /**
  * NostrWSServer class for handling WebSocket connections
@@ -42,7 +41,7 @@ class NostrWSServer {
     setupServer() {
         this.wss.on('connection', async (ws) => {
             const socket = ws;
-            socket.clientId = (0, uuid_1.v4)();
+            socket.clientId = globalThis.crypto.randomUUID();
             socket.subscriptions = new Set();
             socket.isAlive = true;
             logger.info(`Client connected: ${socket.clientId}`);
@@ -132,4 +131,3 @@ class NostrWSServer {
     }
 }
 exports.NostrWSServer = NostrWSServer;
-//# sourceMappingURL=server.js.map

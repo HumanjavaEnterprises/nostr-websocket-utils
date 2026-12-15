@@ -102,4 +102,3 @@ export function validateEncryptedDM(message, logger) {
         return false;
     }
 }
-//# sourceMappingURL=nip-04.js.map

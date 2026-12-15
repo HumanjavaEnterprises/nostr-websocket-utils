@@ -3,4 +3,3 @@
  * @module types/nostr
  */
 export {};
-//# sourceMappingURL=nostr.js.map

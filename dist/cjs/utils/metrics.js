@@ -14,7 +14,9 @@ class RelayMetricsTracker extends events_1.EventEmitter {
         this.metrics = new Map();
         this.startTime = Date.now();
         // Periodically calculate scores
-        setInterval(() => this.updateScores(), 60000); // Every minute
+        const timer = setInterval(() => this.updateScores(), 60000); // Every minute
+        // Do not keep the process alive just because this module was imported.
+        timer.unref?.();
     }
     /**
      * Get metrics for a specific relay
@@ -213,4 +215,3 @@ class RelayMetricsTracker extends events_1.EventEmitter {
 exports.RelayMetricsTracker = RelayMetricsTracker;
 // Export singleton instance
 exports.metricsTracker = new RelayMetricsTracker();
-//# sourceMappingURL=metrics.js.map

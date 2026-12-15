@@ -40,4 +40,3 @@ export var ConnectionState;
     ConnectionState["RECONNECTING"] = "RECONNECTING";
     ConnectionState["FAILED"] = "FAILED";
 })(ConnectionState || (ConnectionState = {}));
-//# sourceMappingURL=messages.js.map

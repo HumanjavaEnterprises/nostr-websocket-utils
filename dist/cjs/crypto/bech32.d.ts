@@ -24,4 +24,3 @@ export declare function decodeFromBech32(str: string, limit?: number): {
     prefix: string;
     hex: string;
 };
-//# sourceMappingURL=bech32.d.ts.map

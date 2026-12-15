@@ -82,4 +82,3 @@ export interface ContactListManager {
  * @returns {ContactListManager} Contact list manager
  */
 export declare function createContactListManager(_logger: Logger): ContactListManager;
-//# sourceMappingURL=nip-02.d.ts.map

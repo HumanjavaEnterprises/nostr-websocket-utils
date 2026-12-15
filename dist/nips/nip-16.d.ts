@@ -84,4 +84,3 @@ export interface EventStorageManager {
  * @returns {EventStorageManager} Storage manager
  */
 export declare function createEventStorageManager(logger: Logger): EventStorageManager;
-//# sourceMappingURL=nip-16.d.ts.map

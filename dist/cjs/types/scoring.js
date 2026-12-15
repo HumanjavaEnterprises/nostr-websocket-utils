@@ -31,4 +31,3 @@ class DefaultScoringStrategy {
     }
 }
 exports.DefaultScoringStrategy = DefaultScoringStrategy;
-//# sourceMappingURL=scoring.js.map

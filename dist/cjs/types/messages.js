@@ -44,4 +44,3 @@ var ConnectionState;
     ConnectionState["RECONNECTING"] = "RECONNECTING";
     ConnectionState["FAILED"] = "FAILED";
 })(ConnectionState || (exports.ConnectionState = ConnectionState = {}));
-//# sourceMappingURL=messages.js.map

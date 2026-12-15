@@ -4,4 +4,3 @@
  */
 export * from './handlers.js';
 export * from './bech32.js';
-//# sourceMappingURL=index.js.map

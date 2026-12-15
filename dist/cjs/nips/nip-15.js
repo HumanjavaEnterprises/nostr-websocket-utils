@@ -99,4 +99,3 @@ function createPaginationHandler(stateManager, logger) {
         }
     };
 }
-//# sourceMappingURL=nip-15.js.map

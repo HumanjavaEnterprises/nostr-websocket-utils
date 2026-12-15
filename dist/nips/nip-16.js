@@ -149,4 +149,3 @@ export function createEventStorageManager(logger) {
         }
     };
 }
-//# sourceMappingURL=nip-16.js.map

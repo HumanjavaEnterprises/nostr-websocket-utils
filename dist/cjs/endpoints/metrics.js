@@ -103,4 +103,3 @@ class MetricsEndpoint {
 exports.MetricsEndpoint = MetricsEndpoint;
 // Export singleton instance with default configuration
 exports.metricsEndpoint = new MetricsEndpoint();
-//# sourceMappingURL=metrics.js.map

@@ -158,4 +158,3 @@ function scoreRelayCapabilities(info, preferences = {}) {
     }
     return score;
 }
-//# sourceMappingURL=nip-11.js.map

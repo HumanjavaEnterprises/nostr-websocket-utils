@@ -101,4 +101,3 @@ export interface ChannelSubscriptionManager {
  * @returns {ChannelSubscriptionManager} Subscription manager
  */
 export declare function createChannelSubscriptionManager(logger: Logger): ChannelSubscriptionManager;
-//# sourceMappingURL=nip-28.d.ts.map

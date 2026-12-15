@@ -17,4 +17,3 @@ export interface NostrFilterValidationResult {
     valid: boolean;
     error?: string;
 }
-//# sourceMappingURL=filters.d.ts.map

@@ -102,4 +102,3 @@ export class BaseTransport extends EventEmitter {
         this.metricsEnabled = !!provider;
     }
 }
-//# sourceMappingURL=base.js.map

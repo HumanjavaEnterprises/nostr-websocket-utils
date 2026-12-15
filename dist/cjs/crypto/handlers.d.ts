@@ -25,4 +25,3 @@ export declare function validateSignature(message: NostrWSMessage, logger?: {
     debug: (...a: unknown[]) => void;
     error: (...a: unknown[]) => void;
 }): Promise<boolean>;
-//# sourceMappingURL=handlers.d.ts.map

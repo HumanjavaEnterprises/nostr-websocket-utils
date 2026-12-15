@@ -56,4 +56,3 @@ export declare class DefaultScoringStrategy implements ScoringStrategy {
     });
     calculateScore(metrics: BaseMetrics): number;
 }
-//# sourceMappingURL=scoring.d.ts.map

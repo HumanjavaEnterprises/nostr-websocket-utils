@@ -3,6 +3,7 @@
  * @module core/queue
  */
 import { NostrWSMessage } from '../types/index.js';
+import type { Logger } from '../types/logger.js';
 /**
  * Message queue implementation for handling WebSocket messages
  */
@@ -17,6 +18,7 @@ export declare class MessageQueue {
         maxRetries?: number;
         retryDelay?: number;
         staleTimeout?: number;
+        logger?: Logger;
     });
     /**
      * Add a message to the queue
@@ -26,6 +28,8 @@ export declare class MessageQueue {
      * Process messages in the queue
      */
     private processQueue;
+    /** Drop messages older than `staleTimeout` (reverse iteration keeps indexes valid). */
+    private removeStale;
     /**
      * Get the current size of the queue
      */
@@ -35,4 +39,3 @@ export declare class MessageQueue {
      */
     clear(): void;
 }
-//# sourceMappingURL=queue.d.ts.map

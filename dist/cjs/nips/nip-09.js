@@ -177,4 +177,3 @@ function createDeletionSubscriptionManager(_logger) {
         }
     };
 }
-//# sourceMappingURL=nip-09.js.map

@@ -95,4 +95,3 @@ export type NostrWSServerEvents = {
     disconnect: (ws: NostrWSSocket) => void;
     error: (ws: NostrWSSocket, error: Error) => void;
 };
-//# sourceMappingURL=socket.d.ts.map

@@ -3,4 +3,3 @@
  * @module types/options
  */
 export {};
-//# sourceMappingURL=options.js.map

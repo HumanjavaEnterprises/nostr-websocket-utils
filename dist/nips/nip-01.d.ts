@@ -43,4 +43,3 @@ export declare function createNoticeMessage(message: string): NostrWSMessage;
  */
 export declare function validateEvent(event: NostrEvent): NostrEventValidationResult;
 export {};
-//# sourceMappingURL=nip-01.d.ts.map

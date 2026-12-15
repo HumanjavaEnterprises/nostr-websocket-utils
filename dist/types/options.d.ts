@@ -2,7 +2,7 @@
  * @file WebSocket client configuration options
  * @module types/options
  */
-import WebSocket from 'ws';
+import type WebSocket from 'ws';
 import { NostrWSMessage } from './messages.js';
 /**
  * Handler functions for WebSocket events
@@ -152,4 +152,3 @@ export interface NostrWSOptions {
      */
     cleanStaleMessages?: boolean;
 }
-//# sourceMappingURL=options.d.ts.map

@@ -34,4 +34,3 @@ export declare function decryptDM(message: NostrWSMessage, recipientPrivkey: str
  * @returns {boolean} True if message follows NIP-04 format
  */
 export declare function validateEncryptedDM(message: NostrWSMessage, logger: Logger): boolean;
-//# sourceMappingURL=nip-04.d.ts.map

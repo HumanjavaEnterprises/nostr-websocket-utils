@@ -159,4 +159,3 @@ async function validateDelegatedEvent(event) {
         return false;
     }
 }
-//# sourceMappingURL=nip-26.js.map

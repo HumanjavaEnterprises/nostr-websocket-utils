@@ -3,7 +3,7 @@
  * @module nips/nip-05
  * @see https://github.com/nostr-protocol/nips/blob/master/05.md
  */
-import { Logger } from 'pino';
+import type { Logger } from '../types/logger.js';
 /**
  * NIP-05 verification result
  */
@@ -85,4 +85,3 @@ export interface NIP05BatchVerifier {
  * @returns {NIP05BatchVerifier} Batch verifier
  */
 export declare function createNIP05BatchVerifier(logger: Logger, cache?: NIP05VerificationCache): NIP05BatchVerifier;
-//# sourceMappingURL=nip-05.d.ts.map

@@ -164,4 +164,3 @@ function validateCloseMessage(message) {
     }
     return true;
 }
-//# sourceMappingURL=nip-01.js.map

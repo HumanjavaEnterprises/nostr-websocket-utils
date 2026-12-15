@@ -131,4 +131,3 @@ export type NostrWSServerServerMessage = NostrWSMessage & {
     clientId?: string;
     timestamp?: number;
 };
-//# sourceMappingURL=nostr.d.ts.map

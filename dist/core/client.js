@@ -1,60 +1,54 @@
-import WebSocket from 'ws';
-import { ConnectionState } from '../types/index.js';
-import { MessageQueue } from './queue.js';
-import { createLogger } from '../utils/logger.js';
 /**
- * NostrWSClient handles WebSocket connections to Nostr relays
+ * @file NostrWSClient: single-active-relay client with failover.
+ * A thin wrapper over {@link RelayConnection}; for new code prefer
+ * {@link RelayPool} (subscribe / publish with OK results).
+ * @module core/client
+ */
+import { RelayConnection } from '../relay/connection.js';
+import { ConnectionState } from '../types/messages.js';
+import { silentLogger } from '../utils/logger.js';
+const MAX_DELAY = 30000;
+/**
+ * NostrWSClient handles a WebSocket connection to one of several Nostr relays,
+ * failing over between them. REQ subscriptions sent through `sendMessage` are
+ * re-sent after a reconnect; CLOSE removes them.
  */
 export class NostrWSClient {
     constructor(relayUrls, options = {}) {
         this.relayUrls = relayUrls;
         this.options = options;
-        this.ws = null;
+        this.conn = null;
         this.connectionState = ConnectionState.DISCONNECTED;
         this.reconnectAttempts = 0;
+        this.rotation = 0;
         this.reconnectTimeout = null;
-        this.logger = options.logger || createLogger('NostrWSClient');
-        this.queue = new MessageQueue(async (message) => {
-            if (!this.ws || this.connectionState !== ConnectionState.CONNECTED) {
-                throw new Error('Not connected to relay');
-            }
-            try {
-                this.ws.send(JSON.stringify(message));
-                this.logger.debug({ message }, 'Message sent');
-            }
-            catch (error) {
-                this.logger.error({ error, message }, 'Failed to send message');
-                throw error;
-            }
-        }, {
-            maxSize: options.queueSize,
-            maxRetries: options.maxRetries,
-            retryDelay: options.retryDelay
-        });
+        this.buffer = [];
+        this.subs = new Map();
+        this.logger = options.logger ?? silentLogger;
     }
     /**
-     * Connect to the relay
+     * Connect to the first reachable relay.
      */
     async connect() {
-        if (this.connectionState === ConnectionState.CONNECTED) {
-            this.logger.debug('Already connected');
+        if (this.connectionState === ConnectionState.CONNECTED || this.connectionState === ConnectionState.CONNECTING) {
             return;
         }
-        if (this.connectionState === ConnectionState.CONNECTING) {
-            this.logger.debug('Connection already in progress');
-            return;
+        if (this.reconnectTimeout) {
+            clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
         }
-        this.connectionState = ConnectionState.CONNECTING;
-        // Failover: try each relay URL in turn (rotating the starting index on
-        // reconnect attempts so a persistently-down first relay doesn't block B/C).
+        const reconnecting = this.connectionState === ConnectionState.RECONNECTING;
+        if (!reconnecting)
+            this.setState(ConnectionState.CONNECTING);
         const count = this.relayUrls.length;
-        const start = count > 0 ? this.reconnectAttempts % count : 0;
-        let lastError;
+        const start = count > 0 ? this.rotation % count : 0;
+        let lastError = new Error('No relay URLs given');
         for (let i = 0; i < count; i++) {
             const url = this.relayUrls[(start + i) % count];
             try {
                 await this.connectTo(url);
-                return; // connected successfully
+                this.rotation = (start + i) % count;
+                return;
             }
             catch (error) {
                 lastError = error;
@@ -62,116 +56,112 @@ export class NostrWSClient {
             }
         }
         this.logger.error({ error: lastError }, 'Failed to connect to any relay');
+        this.rotation++;
         this.handleDisconnect();
         throw lastError instanceof Error ? lastError : new Error('Failed to connect to any relay');
     }
-    /**
-     * Attempt a connection to a single relay URL.
-     */
     async connectTo(url) {
         if (url.startsWith('ws://') && !url.includes('localhost') && !url.includes('127.0.0.1')) {
-            console.warn('[nostr-websocket] WARNING: Connecting over plaintext ws:// — messages are not encrypted');
+            this.logger.warn({ url }, 'Connecting over plaintext ws://; messages are not encrypted');
         }
-        const ws = new WebSocket(url);
-        this.ws = ws;
-        await new Promise((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                reject(new Error('Connection timeout'));
-            }, this.options.connectionTimeout || 5000);
-            ws.on('open', () => {
-                clearTimeout(timeout);
-                this.connectionState = ConnectionState.CONNECTED;
-                this.reconnectAttempts = 0;
-                this.logger.info({ url }, 'Connected to relay');
-                resolve();
-            });
-            ws.on('error', (error) => {
-                clearTimeout(timeout);
-                this.logger.error({ error, url }, 'WebSocket error');
-                if (this.options.onError) {
-                    this.options.onError(error);
-                }
-                reject(error);
-            });
-            ws.on('close', () => {
-                this.handleDisconnect();
-            });
-            ws.on('message', (data) => {
-                this.handleMessage(data);
-            });
+        const conn = new RelayConnection(url, {
+            socketFactory: this.options.socketFactory,
+            logger: this.logger,
+            reconnect: false,
+            connectTimeoutMs: this.options.connectionTimeout ?? 5000,
+            stallTimeoutMs: 0,
+            maxQueue: this.options.queueSize ?? 100
         });
+        conn.on('error', (error) => this.options.onError?.(error));
+        try {
+            await conn.connect();
+        }
+        catch (error) {
+            conn.close();
+            throw error;
+        }
+        this.conn = conn;
+        this.reconnectAttempts = 0;
+        conn.on('message', (_frame, raw) => this.options.onMessage?.(raw));
+        conn.on('state', (state) => {
+            if (state === 'failed' && this.conn === conn) {
+                this.conn = null;
+                conn.close();
+                this.rotation++; // start the next attempt at the next relay
+                this.handleDisconnect();
+            }
+        });
+        this.setState(ConnectionState.CONNECTED);
+        this.logger.info({ url }, 'Connected to relay');
+        for (const req of this.subs.values())
+            conn.sendRaw(req);
+        for (const msg of this.buffer.splice(0))
+            conn.sendRaw(msg);
     }
     /**
-     * Disconnect from the relay
+     * Disconnect from the relay. Pending reconnects are cancelled.
      */
     async disconnect() {
-        if (this.connectionState === ConnectionState.DISCONNECTED) {
-            this.logger.debug('Already disconnected');
-            return;
-        }
-        this.connectionState = ConnectionState.DISCONNECTED;
         if (this.reconnectTimeout) {
             clearTimeout(this.reconnectTimeout);
             this.reconnectTimeout = null;
         }
-        if (this.ws) {
-            this.ws.close();
-            this.ws = null;
-        }
-        this.logger.info('Disconnected from relay');
+        const conn = this.conn;
+        this.conn = null;
+        conn?.close();
+        this.buffer.length = 0;
+        this.subs.clear();
+        this.setState(ConnectionState.DISCONNECTED);
     }
     /**
-     * Send a message to the relay
+     * Send a raw NIP-01 message. Held (bounded by `queueSize`) while
+     * reconnecting and sent once connected.
      */
     async sendMessage(message) {
-        // Allow buffering while CONNECTED/CONNECTING/RECONNECTING so the message
-        // queue can hold messages across a disconnect (its sender-retry loop flushes
-        // them once the socket is open again). Only reject when there is no path to
-        // a connection.
         if (this.connectionState === ConnectionState.DISCONNECTED ||
             this.connectionState === ConnectionState.FAILED) {
             throw new Error('Not connected to relay');
         }
-        await this.queue.enqueue(message);
-    }
-    handleMessage(data) {
-        try {
-            const message = JSON.parse(data.toString());
-            this.logger.debug({ message }, 'Received message');
-            if (this.options.onMessage) {
-                this.options.onMessage(data.toString());
-            }
+        if (message[0] === 'REQ' && typeof message[1] === 'string') {
+            this.subs.set(message[1], message);
         }
-        catch (error) {
-            this.logger.error({ error, data }, 'Failed to parse message');
-            if (this.options.onError) {
-                this.options.onError(error);
-            }
+        else if (message[0] === 'CLOSE' && typeof message[1] === 'string') {
+            this.subs.delete(message[1]);
         }
+        if (this.conn && this.connectionState === ConnectionState.CONNECTED) {
+            this.conn.sendRaw(message);
+            return;
+        }
+        if (message[0] === 'REQ' || message[0] === 'CLOSE')
+            return; // replayed from subs on connect
+        this.buffer.push(message);
+        const max = this.options.queueSize ?? 100;
+        while (this.buffer.length > max)
+            this.buffer.shift();
     }
     handleDisconnect() {
-        this.connectionState = ConnectionState.DISCONNECTED;
-        this.ws = null;
-        if (this.options.retryAttempts &&
-            this.reconnectAttempts < this.options.retryAttempts) {
-            this.connectionState = ConnectionState.RECONNECTING;
-            this.reconnectAttempts++;
-            const baseDelay = this.options.retryDelay || 1000;
-            const maxDelay = 30000; // 30 second cap
-            const delay = Math.min(baseDelay * Math.pow(2, this.reconnectAttempts), maxDelay);
-            const jitter = delay * 0.1 * Math.random(); // 10% jitter
-            const totalDelay = delay + jitter;
-            this.logger.info({ attempt: this.reconnectAttempts, maxAttempts: this.options.retryAttempts, delay: Math.round(totalDelay) }, `Reconnecting in ${Math.round(totalDelay)}ms`);
-            this.reconnectTimeout = setTimeout(() => {
-                this.connect().catch(error => {
-                    this.logger.error({ error }, 'Reconnection failed');
-                });
-            }, totalDelay);
-        }
-        else {
+        const max = this.options.retryAttempts ?? Infinity;
+        if (this.reconnectAttempts >= max) {
             this.logger.warn('Max reconnection attempts reached');
-            this.connectionState = ConnectionState.FAILED;
+            this.buffer.length = 0;
+            this.setState(ConnectionState.FAILED);
+            return;
         }
+        this.reconnectAttempts++;
+        const base = this.options.retryDelay ?? 1000;
+        const delay = Math.floor(Math.random() * Math.min(MAX_DELAY, base * 2 ** this.reconnectAttempts));
+        this.setState(ConnectionState.RECONNECTING);
+        this.logger.info({ attempt: this.reconnectAttempts, delay }, 'Reconnecting');
+        this.reconnectTimeout = setTimeout(() => {
+            this.reconnectTimeout = null;
+            this.connect().catch((error) => this.logger.error({ error }, 'Reconnection failed'));
+        }, delay);
+    }
+    setState(state) {
+        if (this.connectionState === state)
+            return;
+        this.connectionState = state;
+        this.options.onStateChange?.(state);
     }
     /**
      * Get the current connection state
@@ -180,4 +170,3 @@ export class NostrWSClient {
         return this.connectionState;
     }
 }
-//# sourceMappingURL=client.js.map
