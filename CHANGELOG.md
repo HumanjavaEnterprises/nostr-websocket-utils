@@ -55,11 +55,8 @@ Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
   keeps backing off.
 
 ### Known issues
-- `nostr-websocket-utils/browser` is a script-tag build (global
-  `NostrWebSocketUtils`); importing it as an ES module yields `undefined`
-  without a bundler warning. Bundlers should import the root entry.
 - Importing only the relay client from the root entry still bundles the crypto
-  helpers (about 86 KB minified).
+  helpers (about 86 KB minified); import `nostr-websocket-utils/relay` instead.
 - When the client closes a socket and the relay never completes the close
   handshake, reconnect waits for the browser or runtime to report the close
   (about 10 s in testing) before starting.
