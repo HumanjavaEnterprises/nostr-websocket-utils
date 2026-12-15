@@ -1,88 +1,71 @@
 /**
- * Real NostrWSClient tests — drive the shipped client (not a hand-written mock)
- * by mocking the `ws` module with a controllable fake socket. Asserts the exact
- * NIP-01 frames sent to ws.send(), plus multi-relay failover.
+ * Real NostrWSClient tests: drive the shipped client through an injected
+ * socket factory. Asserts the exact NIP-01 frames sent, plus multi-relay failover.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { NostrWSMessage } from '../types/messages.js';
+import { NostrWSClient } from '../core/client.js';
+import { ConnectionState } from '../types/messages.js';
+import { FakeSocket } from './helpers/fake-socket.js';
+import type { SocketFactory } from '../relay/types.js';
 
-// Shared registry of created sockets so tests can inspect them.
-const { sockets } = vi.hoisted(() => ({ sockets: [] as MockSocket[] }));
-
-class MockSocket {
-  url: string;
-  send = vi.fn();
-  close = vi.fn();
-  private listeners: Record<string, ((...a: unknown[]) => void)[]> = {};
-
-  constructor(url: string) {
-    this.url = url;
-    sockets.push(this);
-    // A URL containing 'fail' errors; anything else opens — on the next tick,
-    // after the client has attached its listeners.
+function autoFactory(sockets: FakeSocket[]): SocketFactory {
+  // A URL containing 'fail' errors and closes; anything else opens on the next tick.
+  return (url) => {
+    const s = new FakeSocket(url);
+    sockets.push(s);
     setTimeout(() => {
       if (url.includes('fail')) {
-        this.emit('error', new Error('refused'));
-        this.emit('close');
+        s.serverError();
+        s.serverClose();
       } else {
-        this.emit('open');
+        s.serverOpen();
       }
     }, 0);
-  }
-
-  on(event: string, cb: (...a: unknown[]) => void) {
-    (this.listeners[event] ??= []).push(cb);
-    return this;
-  }
-
-  emit(event: string, ...args: unknown[]) {
-    (this.listeners[event] ?? []).forEach(cb => cb(...args));
-  }
+    return s;
+  };
 }
 
-vi.mock('ws', () => ({ default: MockSocket, WebSocket: MockSocket }));
-
-// Import AFTER the mock is registered.
-const { NostrWSClient } = await import('../core/client.js');
-const { ConnectionState } = await import('../types/messages.js');
-
-beforeEach(() => {
-  sockets.length = 0;
-});
-
-describe('NostrWSClient (real, ws mocked)', () => {
+describe('NostrWSClient (real, injected socket)', () => {
   it('connects to the relay', async () => {
-    const client = new NostrWSClient(['wss://relay.example.com']);
+    const sockets: FakeSocket[] = [];
+    const client = new NostrWSClient(['wss://relay.example.com'], { socketFactory: autoFactory(sockets) });
     await client.connect();
     expect(client.getConnectionState()).toBe(ConnectionState.CONNECTED);
+    await client.disconnect();
   });
 
-  it('sends an exact NIP-01 REQ frame verbatim through the queue', async () => {
-    const client = new NostrWSClient(['wss://relay.example.com'], { maxRetries: 3 });
+  it('sends an exact NIP-01 REQ frame verbatim', async () => {
+    const sockets: FakeSocket[] = [];
+    const client = new NostrWSClient(['wss://relay.example.com'], { socketFactory: autoFactory(sockets) });
     await client.connect();
 
     const req: NostrWSMessage = ['REQ', 'sub1', { kinds: [1] }] as NostrWSMessage;
     await client.sendMessage(req);
-    await new Promise(r => setTimeout(r, 0));
 
-    const ws = sockets[sockets.length - 1];
-    expect(ws.send).toHaveBeenCalledWith('["REQ","sub1",{"kinds":[1]}]');
+    expect(sockets[sockets.length - 1].sent).toContain('["REQ","sub1",{"kinds":[1]}]');
+    await client.disconnect();
   });
 
   it('fails over to a healthy relay when the first is down', async () => {
-    const client = new NostrWSClient(['wss://fail.example.com', 'wss://ok.example.com']);
+    const sockets: FakeSocket[] = [];
+    const client = new NostrWSClient(['wss://fail.example.com', 'wss://ok.example.com'], {
+      socketFactory: autoFactory(sockets)
+    });
     await client.connect();
 
     expect(client.getConnectionState()).toBe(ConnectionState.CONNECTED);
-    // Two sockets were created: the failed one and the healthy one.
-    expect(sockets.map(s => s.url)).toEqual([
-      'wss://fail.example.com',
-      'wss://ok.example.com'
-    ]);
+    expect(sockets.map((s) => s.url)).toEqual(['wss://fail.example.com', 'wss://ok.example.com']);
+    await client.disconnect();
   });
 
   it('rejects connect when every relay is down', async () => {
-    const client = new NostrWSClient(['wss://fail-a.example.com', 'wss://fail-b.example.com']);
+    const sockets: FakeSocket[] = [];
+    const client = new NostrWSClient(['wss://fail-a.example.com', 'wss://fail-b.example.com'], {
+      socketFactory: autoFactory(sockets),
+      retryAttempts: 0
+    });
     await expect(client.connect()).rejects.toThrow();
+    expect(client.getConnectionState()).toBe(ConnectionState.FAILED);
   });
 });

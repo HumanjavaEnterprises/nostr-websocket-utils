@@ -1,14 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { NostrWSServer } from '../core/nostr-server';
+import { NostrServer as NostrWSServer } from '../node';
 import type { NostrWSMessage } from '../types/messages';
-import type { NostrWSServerSocket } from '../types/websocket';
+import type { NostrWSServerSocket } from '../node';
 import { EventEmitter } from 'events';
 
-// Mock uuid to return consistent IDs
-vi.mock('uuid', () => ({
-  v4: vi.fn().mockReturnValue('test-client-id')
-}));
+// Consistent client ids
+vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue('test-client-id' as `${string}-${string}-${string}-${string}-${string}`);
 
 // Mock the entire ws module
 // vitest 4: `new` on a vi.fn() constructs an instance, so use a class
