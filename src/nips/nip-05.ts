@@ -5,7 +5,7 @@
  */
 
 import { fetchJson } from '../utils/http.js';
-import { Logger } from 'pino';
+import type { Logger } from '../types/logger.js';
 
 /**
  * NIP-05 verification result

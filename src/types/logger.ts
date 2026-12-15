@@ -3,9 +3,18 @@
  * @module types/logger
  */
 
-import type { Logger as PinoLogger } from 'pino';
+/**
+ * Minimal logger interface. Compatible with pino, console-style loggers and
+ * anything with these four methods. The library default is silent.
+ */
+export type LogFn = (objOrMsg: unknown, msg?: string) => void;
 
-export type Logger = PinoLogger;
+export interface Logger {
+  debug: LogFn;
+  info: LogFn;
+  warn: LogFn;
+  error: LogFn;
+}
 
 /**
  * WebSocket context for logging

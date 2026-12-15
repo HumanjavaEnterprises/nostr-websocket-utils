@@ -48,7 +48,9 @@ export class RelayMetricsTracker extends EventEmitter {
   constructor() {
     super();
     // Periodically calculate scores
-    setInterval(() => this.updateScores(), 60000); // Every minute
+    const timer = setInterval(() => this.updateScores(), 60000); // Every minute
+    // Do not keep the process alive just because this module was imported.
+    (timer as { unref?: () => void }).unref?.();
   }
 
   /**

@@ -4,8 +4,8 @@
  */
 
 import { NostrWSMessage, MessagePriority, QueueItem } from '../types/index.js';
-import { createLogger } from '../utils/logger.js';
-import { Logger } from 'pino';
+import { silentLogger } from '../utils/logger.js';
+import type { Logger } from '../types/logger.js';
 
 /**
  * Message queue implementation for handling WebSocket messages
@@ -22,19 +22,19 @@ export class MessageQueue {
       maxRetries?: number;
       retryDelay?: number;
       staleTimeout?: number;
+      logger?: Logger;
     } = {}
   ) {
-    this.logger = createLogger('MessageQueue');
+    this.logger = options.logger ?? silentLogger;
   }
 
   /**
    * Add a message to the queue
    */
   async enqueue(message: NostrWSMessage): Promise<void> {
-    if (
-      this.options.maxSize &&
-      this.queue.length >= this.options.maxSize
-    ) {
+    this.removeStale();
+    const maxSize = this.options.maxSize ?? 100;
+    if (maxSize > 0 && this.queue.length >= maxSize) {
       throw new Error('Queue is full');
     }
 
@@ -109,7 +109,11 @@ export class MessageQueue {
       this.processing = false;
     }
 
-    // Clean up stale messages (reverse iteration to avoid index mutation bug)
+    this.removeStale();
+  }
+
+  /** Drop messages older than `staleTimeout` (reverse iteration keeps indexes valid). */
+  private removeStale(): void {
     if (this.options.staleTimeout) {
       const now = Date.now();
       const staleTimeout = this.options.staleTimeout;

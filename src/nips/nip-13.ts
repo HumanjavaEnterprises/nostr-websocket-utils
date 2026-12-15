@@ -4,7 +4,8 @@
  * @see https://github.com/nostr-protocol/nips/blob/master/13.md
  */
 
-import { createHash } from 'crypto';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import type { NostrWSMessage } from '../types/messages.js';
 import type { Logger } from '../types/logger.js';
 
@@ -57,7 +58,7 @@ function computeEventId(event: {
     event.tags,
     event.content
   ]);
-  return createHash('sha256').update(serialized).digest('hex');
+  return bytesToHex(sha256(utf8ToBytes(serialized)));
 }
 
 /**

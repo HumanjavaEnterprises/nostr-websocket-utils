@@ -9,7 +9,6 @@ import { createRateLimiter } from '../utils/rate-limiter.js';
 import { NostrWSServerOptions, NostrWSServerSocket } from '../types/websocket.js';
 import { NostrWSMessage } from '../types/messages.js';
 import { RateLimiter } from '../utils/rate-limiter.js';
-import { v4 as uuidv4 } from 'uuid';
 
 const logger = createLogger('NostrWSServer');
 
@@ -20,7 +19,7 @@ export class NostrWSServer {
   private wss: WebSocketServer;
   private options: NostrWSServerOptions;
   private rateLimiter?: RateLimiter;
-  private pingInterval?: NodeJS.Timeout;
+  private pingInterval?: ReturnType<typeof setInterval>;
 
   constructor(options: NostrWSServerOptions) {
     this.options = {
@@ -54,7 +53,7 @@ export class NostrWSServer {
   private setupServer(): void {
     this.wss.on('connection', async (ws: WebSocket) => {
       const socket = ws as NostrWSServerSocket;
-      socket.clientId = uuidv4();
+      socket.clientId = globalThis.crypto.randomUUID();
       socket.subscriptions = new Set();
       socket.isAlive = true;
 

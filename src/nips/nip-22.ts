@@ -170,7 +170,7 @@ export interface TimeSyncManager {
  */
 export function createTimeSyncManager(logger: Logger): TimeSyncManager {
   const validator = createTimeValidator(logger);
-  let syncInterval: NodeJS.Timeout | null = null;
+  let syncInterval: ReturnType<typeof setInterval> | null = null;
 
   async function syncTime(wsUrl: string): Promise<void> {
     try {
