@@ -9,8 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0] - Unreleased
 
-- Minimum Node.js is now 24.24.0 (Node security release 2026-12-07); CI tests Node 24 and 26.
-
 The relay client now works in browsers, phone webviews, React Native and web
 workers. The 0.5.x browser bundle could not connect to a relay (it bundled a
 Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
@@ -53,6 +51,8 @@ Node-only socket), and the main entry pulled in `ws`, `pino` and Node built-ins.
   (default 10 s) and a body cap enforced while streaming.
 
 ### Changed
+- Minimum Node.js is now 24.24.0 (Node security release 2026-12-07); CI
+  tests Node 24 and 26.
 - `NostrWSClient` is now a thin wrapper over `RelayConnection`. It keeps
   `connect` / `disconnect` / `sendMessage` / `onMessage` / `getConnectionState`
   and relay failover, and now re-sends REQ subscriptions after a reconnect.

@@ -1,4 +1,4 @@
-# TODO — nostr-websocket-utils
+# TODO: nostr-websocket-utils
 
 ## Before publishing 0.6.0
 

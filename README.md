@@ -259,7 +259,7 @@ with a bounded backlog, so one client cannot stall the others.
 
 - nostr-crypto-utils (^0.10.0) for cryptographic operations
 - @noble/curves + @noble/hashes (^2.2.0) for NIP-13 hashing and NIP-26 delegation
-- ws (^8, optional peer dependency) for the server in `nostr-websocket-utils/node`
+- ws (^8.23.2, optional peer dependency) for the server in `nostr-websocket-utils/node`
 
 ## Documentation
 
@@ -270,7 +270,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the 0.6.0 migration notes.
 
 ### Dependency Vulnerability Status
 
-We actively monitor and address security vulnerabilities in this codebase. **`npm audit --omit=dev` reports zero vulnerabilities** for this package — there are no known security issues in production dependencies.
+We actively monitor and address security vulnerabilities in this codebase. **`npm audit --omit=dev` reports zero vulnerabilities** for this package: there are no known security issues in production dependencies.
 
 Any remaining `npm audit` findings are moderate-severity advisories in development-only tooling (vitest, typedoc and their transitive dependencies) whose fixes require breaking major upgrades. CI fails on any advisory in shipped dependencies and on any high or critical advisory in dev dependencies. These are devDependencies that are never included in the published package and pose no risk to consumers of this library. We monitor upstream fixes and update promptly when they become available.
 

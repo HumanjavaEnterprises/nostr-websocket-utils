@@ -56,7 +56,7 @@ npm run build
 
 ### Testing
 
-We use Jest for testing. Please ensure all new code includes appropriate tests:
+We use Vitest for testing. Please ensure all new code includes appropriate tests:
 
 ```bash
 # Run all tests
